@@ -1,94 +1,69 @@
 import { useState } from 'react';
 import { useQueue } from '../context/QueueContext';
+import { useLanguage } from '../context/LanguageContext'; // <-- Import the hook
 
 export default function CheckIn() {
-  // 1. Hook into our global state to grab the function that adds patients
   const { addPatient } = useQueue();
-
-  // 2. Local state to manage what the user types into the form
-  const [name, setName] = useState('');
-  const [encounterType, setEncounterType] = useState('General');
+  const { t } = useLanguage(); // <-- Grab the translator function
   
-  // Local state to show a success message after they click submit
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [encounterType, setEncounterType] = useState('General');
+  const [complaint, setComplaint] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  // 3. The function that runs when the form is submitted
   const handleSubmit = (e) => {
-    e.preventDefault(); // Stops the browser from refreshing the page
+    e.preventDefault();
+    if (!name.trim() || !phone.trim() || !complaint.trim()) return;
 
-    if (!name.trim()) return; // Security check: don't submit if the name field is empty
+    addPatient({ name, phone, encounterType, complaint });
 
-    // 4. Send the form data to our global QueueContext
-    addPatient({
-      name: name,
-      encounterType: encounterType,
-    });
-
-    // 5. Reset the form back to its default blank state
-    setName('');
-    setEncounterType('General');
+    setName(''); setPhone(''); setEncounterType('General'); setComplaint('');
     setIsSubmitted(true);
-
-    // 6. Hide the success message after 3 seconds so the kiosk is ready for the next person
-    setTimeout(() => {
-      setIsSubmitted(false);
-    }, 3000);
+    setTimeout(() => setIsSubmitted(false), 3000);
   };
 
   return (
-    <div className="page-container">
-      <h1>Patient Self Check-In</h1>
-      <p style={{ marginBottom: '1.5rem', color: '#4b5563' }}>
-        Please enter your details below to join the queue.
-      </p>
+    <div className="page-container" style={{ maxWidth: '500px' }}>
+      <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+        <h1 style={{ color: 'var(--primary)', marginBottom: '0.5rem' }}>{t('checkin_title')}</h1>
+        <p style={{ color: '#4b5563' }}>{t('checkin_subtitle')}</p>
+      </div>
 
-      {/* If the form is submitted, show a success banner. Otherwise, show the form. */}
       {isSubmitted ? (
-        <div style={{ padding: '1rem', backgroundColor: '#d1fae5', color: '#065f46', borderRadius: '6px' }}>
-          <strong>Success!</strong> You have been added to the waitlist. Please take a seat.
+        <div style={{ padding: '1.5rem', backgroundColor: '#e8f5e9', borderLeft: '4px solid var(--status-green)', borderRadius: '5px' }}>
+          <h3 style={{ color: 'var(--status-green)', marginBottom: '0.5rem' }}>{t('success_title')}</h3>
+          <p>{t('success_desc')}</p>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           
-          {/* Name Input */}
           <div>
-            <label htmlFor="name" style={{ display: 'block', fontWeight: 'bold', marginBottom: '0.5rem' }}>
-              Patient Name or Initials:
-            </label>
-            <input
-              id="name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Jane D."
-              required
-              style={{ width: '100%', padding: '0.75rem', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '1rem' }}
-            />
+            <label htmlFor="name" style={{ fontWeight: 'bold' }}>{t('label_name')}</label>
+            <input id="name" type="text" className="input-field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('placeholder_name')} required />
           </div>
 
-          {/* Encounter Type Dropdown */}
           <div>
-            <label htmlFor="type" style={{ display: 'block', fontWeight: 'bold', marginBottom: '0.5rem' }}>
-              Reason for Visit:
-            </label>
-            <select
-              id="type"
-              value={encounterType}
-              onChange={(e) => setEncounterType(e.target.value)}
-              style={{ width: '100%', padding: '0.75rem', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '1rem', backgroundColor: 'white' }}
-            >
-              <option value="General">General Consultation</option>
-              <option value="Follow-up">Follow-up Visit</option>
-              <option value="Urgent">Urgent Care</option>
+            <label htmlFor="phone" style={{ fontWeight: 'bold' }}>{t('label_phone')}</label>
+            <input id="phone" type="tel" className="input-field" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t('placeholder_phone')} required pattern="[0-9]{10}" />
+          </div>
+
+          <div>
+            <label htmlFor="type" style={{ fontWeight: 'bold' }}>{t('label_type')}</label>
+            <select id="type" className="input-field" value={encounterType} onChange={(e) => setEncounterType(e.target.value)}>
+              <option value="General">{t('type_general')}</option>
+              <option value="Follow-up">{t('type_followup')}</option>
+              <option value="Urgent">{t('type_urgent')}</option>
             </select>
           </div>
 
-          {/* Submit Button */}
-          <button
-            type="submit"
-            style={{ padding: '0.875rem', backgroundColor: '#2563eb', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontSize: '1rem', fontWeight: 'bold', marginTop: '0.5rem' }}
-          >
-            Check In Now
+          <div>
+            <label htmlFor="complaint" style={{ fontWeight: 'bold' }}>{t('label_complaint')}</label>
+            <textarea id="complaint" className="input-field" value={complaint} onChange={(e) => setComplaint(e.target.value)} placeholder={t('placeholder_complaint')} required style={{ minHeight: '80px' }} />
+          </div>
+
+          <button type="submit" className="btn-primary">
+            {t('btn_submit')}
           </button>
         </form>
       )}
