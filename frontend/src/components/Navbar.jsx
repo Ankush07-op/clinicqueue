@@ -1,49 +1,70 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useLanguage } from '../context/LanguageContext'; // <-- Import the hook
+import { useLanguage } from '../context/LanguageContext';
+import { useQueue } from '../context/QueueContext';
 
 export default function Navbar() {
-  const { language, toggleLanguage, t } = useLanguage(); // <-- Get our tools
+  const { language, toggleLanguage, t } = useLanguage();
+  const { backendOnline } = useQueue();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <nav style={{ backgroundColor: 'rgba(255, 255, 255, 0.1)', backdropFilter: 'blur(10px)', padding: '1rem', borderBottom: '1px solid rgba(255,255,255,0.2)' }}>
-      <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center', justifyContent: 'space-between' }}>
+    <nav className="navbar">
+      <div className="navbar-container">
         
-        <Link to="/" style={{ color: 'white', fontWeight: '900', fontSize: '1.5rem', textDecoration: 'none' }}>
-          🏥 ClinicQueue
+        <Link 
+          to="/" 
+          className="navbar-brand" 
+          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}
+          onClick={() => setMenuOpen(false)}
+        >
+          <span>🏥 ClinicQueue</span>
+          {!backendOnline && (
+            <span style={{ 
+              fontSize: '0.7rem', 
+              backgroundColor: '#e11d48', 
+              color: 'white', 
+              padding: '0.2rem 0.6rem', 
+              borderRadius: '20px', 
+              fontWeight: '500',
+              letterSpacing: '0.5px',
+              animation: 'pulse 2s infinite'
+            }}>
+              Offline Demo Mode
+            </span>
+          )}
         </Link>
 
-        <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          {/* Replace hardcoded text with t('key') */}
-          <Link to="/" style={{ color: 'white', textDecoration: 'none', fontWeight: '500', fontSize: '0.9rem' }}>
-            {t('nav_home')}
-          </Link>
-          <Link to="/check-in" style={{ color: 'white', textDecoration: 'none', fontWeight: '500', fontSize: '0.9rem' }}>
-            {t('nav_checkin')}
-          </Link>
-          <Link to="/dashboard" style={{ color: 'white', textDecoration: 'none', fontWeight: '500', fontSize: '0.9rem' }}>
-            {t('nav_dashboard')}
-          </Link>
-          <Link to="/display" style={{ color: 'white', textDecoration: 'none', fontWeight: '500', fontSize: '0.9rem' }}>
-            {t('nav_display')}
-          </Link>
-
-          {/* The Language Toggle Button */}
-          <button 
-            onClick={toggleLanguage}
-            style={{
-              padding: '0.4rem 0.8rem',
-              backgroundColor: 'white',
-              color: 'var(--primary-dark)',
-              border: 'none',
-              borderRadius: '20px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              marginLeft: '1rem'
-            }}
-          >
+        {/* Controls block always aligned right: Language toggle + Hamburger toggle */}
+        <div className="navbar-controls">
+          <button onClick={toggleLanguage} className="lang-toggle-btn">
             {language === 'en' ? 'अ/A (Hindi)' : 'A/अ (English)'}
           </button>
+          
+          <button 
+            onClick={() => setMenuOpen(!menuOpen)} 
+            className="hamburger-btn" 
+            aria-label="Toggle Navigation Menu"
+          >
+            {menuOpen ? '✕' : '☰'}
+          </button>
         </div>
+
+        <div className={`navbar-links ${menuOpen ? 'open' : ''}`}>
+          <Link to="/" className="navbar-item" onClick={() => setMenuOpen(false)}>
+            {t('nav_home')}
+          </Link>
+          <Link to="/check-in" className="navbar-item" onClick={() => setMenuOpen(false)}>
+            {t('nav_checkin')}
+          </Link>
+          <Link to="/dashboard" className="navbar-item" onClick={() => setMenuOpen(false)}>
+            {t('nav_dashboard')}
+          </Link>
+          <Link to="/display" className="navbar-item" onClick={() => setMenuOpen(false)}>
+            {t('nav_display')}
+          </Link>
+        </div>
+        
       </div>
     </nav>
   );

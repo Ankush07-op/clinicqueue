@@ -1,7 +1,10 @@
 import { useQueue } from '../context/QueueContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function Display() {
-  const { patients } = useQueue();
+  const { patients, getWaitTimeForPatient } = useQueue();
+  const { t } = useLanguage();
+  
   const servingNow = patients.filter((p) => p.status === 'In Progress');
   const upNext = patients.filter((p) => p.status === 'Waiting');
 
@@ -15,41 +18,41 @@ export default function Display() {
   };
 
   return (
-    <div className="page-container" style={{ maxWidth: '1100px', backgroundColor: '#0f172a', color: '#f8fafc', padding: '2.5rem' }}>
+    <div className="page-container display-container">
       
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #334155', paddingBottom: '1.5rem', marginBottom: '2.5rem' }}>
+      <div className="display-header">
         <div>
-          <h1 style={{ color: 'var(--primary)', fontSize: '2.5rem', margin: 0 }}>Waiting Room Status</h1>
-          <p style={{ color: '#94a3b8', marginTop: '0.25rem' }}>Please watch this board for your initials and token.</p>
+          <h1 className="display-title">{t('display_title')}</h1>
+          <p className="display-subtitle">{t('display_subtitle')}</p>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <p style={{ color: '#94a3b8', margin: 0, fontSize: '0.875rem', textTransform: 'uppercase' }}>Total Waiting</p>
-          <p style={{ fontSize: '2.25rem', fontWeight: 'bold', margin: 0, color: 'var(--status-orange)' }}>{upNext.length}</p>
+        <div className="display-stats">
+          <p className="display-stats-label">{t('display_total_waiting')}</p>
+          <p className="display-stats-value">{upNext.length}</p>
         </div>
       </div>
 
       {/* Auto-stacking Responsive Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '2.5rem' }}>
+      <div className="display-grid">
         
         {/* NOW SERVING */}
         <div>
-          <h2 style={{ color: 'var(--status-green)', fontSize: '1.75rem', marginBottom: '1.25rem', borderBottom: '1px solid #334155', paddingBottom: '0.5rem' }}>
-            🟢 Now Serving
+          <h2 className="display-column-title title-green">
+            {t('display_serving_title')}
           </h2>
           {servingNow.length === 0 ? (
-            <div style={{ padding: '2rem', backgroundColor: '#1e293b', borderRadius: '8px', textAlign: 'center', color: '#94a3b8' }}>
-              All examination rooms are currently clearing.
+            <div className="display-empty">
+              {t('display_serving_empty')}
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div className="display-list">
               {servingNow.map((patient) => (
-                <div key={patient.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1.5rem', backgroundColor: 'var(--status-green)', color: 'white', borderRadius: '8px' }}>
+                <div key={patient.id} className="display-card-serving">
                   <div>
-                    <span style={{ fontSize: '2rem', fontWeight: 'bold', display: 'block' }}>{anonymizeName(patient.name)}</span>
-                    <span style={{ fontSize: '1rem', opacity: 0.9 }}>Token: {patient.id.substring(0, 4).toUpperCase()}</span>
+                    <span className="serving-name">{anonymizeName(patient.name)}</span>
+                    <span className="serving-token">{t('display_token_prefix')} #{patient.token}</span>
                   </div>
-                  <span style={{ fontSize: '1rem', backgroundColor: 'rgba(0,0,0,0.2)', padding: '0.5rem 1rem', borderRadius: '20px' }}>
-                    Proceed Inside
+                  <span className="serving-badge">
+                    {t('display_proceed')}
                   </span>
                 </div>
               ))}
@@ -59,23 +62,26 @@ export default function Display() {
 
         {/* UP NEXT */}
         <div>
-          <h2 style={{ color: 'var(--status-orange)', fontSize: '1.75rem', marginBottom: '1.25rem', borderBottom: '1px solid #334155', paddingBottom: '0.5rem' }}>
-            ⏳ Up Next
+          <h2 className="display-column-title title-orange">
+            {t('display_next_title')}
           </h2>
           {upNext.length === 0 ? (
-            <div style={{ padding: '2rem', backgroundColor: '#1e293b', borderRadius: '8px', textAlign: 'center', color: '#94a3b8' }}>
-              No active waitlist at this time.
+            <div className="display-empty">
+              {t('display_next_empty')}
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div className="display-list">
               {upNext.map((patient) => (
-                <div key={patient.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1.25rem', backgroundColor: '#1e293b', borderRadius: '8px', border: '1px solid #334155' }}>
+                <div key={patient.id} className="display-card-waiting">
                   <div>
-                    <span style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#f1f5f9', display: 'block' }}>{anonymizeName(patient.name)}</span>
-                    <span style={{ color: 'var(--status-orange)', fontSize: '0.9rem' }}>Token: {patient.id.substring(0, 4).toUpperCase()}</span>
+                    <span className="waiting-name">{anonymizeName(patient.name)}</span>
+                    <span className="waiting-token">{t('display_token_prefix')} #{patient.token}</span>
                   </div>
-                  <span style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
-                    Checked In: {formatTime(patient.checkInTime)}
+                  <span className="waiting-time" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.2rem' }}>
+                    <span>{t('display_checked_in')} {formatTime(patient.checkInTime)}</span>
+                    <span style={{ color: 'var(--status-waiting)', fontWeight: 'bold' }}>
+                      ⏳ {getWaitTimeForPatient(patient.id)} min
+                    </span>
                   </span>
                 </div>
               ))}
