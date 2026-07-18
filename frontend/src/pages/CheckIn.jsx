@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { useQueue } from '../context/QueueContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 
 export default function CheckIn() {
   const { addPatient, getWaitTimeForPatient } = useQueue();
   const { t } = useLanguage();
+  const { user } = useAuth();
   
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -12,6 +15,14 @@ export default function CheckIn() {
   const [complaint, setComplaint] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [checkedInPatient, setCheckedInPatient] = useState(null);
+
+  // If user is not logged in, redirect to login page
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // If user is logged in, redirect to the patient portal dashboard
+  return <Navigate to="/patient-dashboard" replace />;
 
   const handleSubmit = async (e) => {
     e.preventDefault();

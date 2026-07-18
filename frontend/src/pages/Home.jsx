@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 
 export default function Home() {
   const { t } = useLanguage();
+  const { user } = useAuth();
 
   const doctors = [
     { id: 1, name: 'Dr. Sharma', specialty: t('doc_1_specialty'), hours: t('doc_1_hours') },
@@ -17,6 +19,17 @@ export default function Home() {
     { id: 4, title: t('service_4_title'), icon: '🧪', desc: t('service_4_desc') }
   ];
 
+  // Helper to determine Hero target routing
+  const getHeroTarget = () => {
+    if (!user) return '/login';
+    return user.role === 'admin' ? '/dashboard' : '/patient-dashboard';
+  };
+
+  const getHeroLabel = () => {
+    if (!user) return 'Login / Register Now';
+    return user.role === 'admin' ? 'Go to Staff Dashboard' : 'Go to Patient Dashboard';
+  };
+
   return (
     <div className="page-container home-container">
       
@@ -26,8 +39,8 @@ export default function Home() {
         <p className="hero-text">
           {t('home_subtitle')}
         </p>
-        <Link to="/check-in" className="hero-btn">
-          {t('home_btn')} &rarr;
+        <Link to={getHeroTarget()} className="hero-btn">
+          {getHeroLabel()} &rarr;
         </Link>
       </div>
 

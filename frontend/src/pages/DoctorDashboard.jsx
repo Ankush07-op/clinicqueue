@@ -1,0 +1,542 @@
+import { useState, useEffect, useCallback } from 'react';
+import { Navigate } from 'react-router-dom';
+import { useQueue } from '../context/QueueContext';
+import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+
+const APPT_API = 'http://localhost:5000/api/appointments';
+
+export default function DoctorDashboard() {
+  const { patients, updatePatientStatus, getAverageWaitTime, getWaitTimeForPatient, fetchPatients } = useQueue();
+  const { t } = useLanguage();
+  const { user } = useAuth();
+
+  // Persist privacy mode setting across navigation and page refreshes
+  const [privacyMode, setPrivacyMode] = useState(() => {
+    const saved = localStorage.getItem('clinic_privacy_mode');
+    return saved !== null ? JSON.parse(saved) : true; // Defaults to Privacy ON
+  });
+  const [filter, setFilter] = useState('All');
+
+  // Appointment requests state
+  const [pendingAppointments, setPendingAppointments] = useState([]);
+  const [processingId, setProcessingId] = useState(null);
+
+  useEffect(() => {
+    localStorage.setItem('clinic_privacy_mode', JSON.stringify(privacyMode));
+  }, [privacyMode]);
+
+  // Fetch pending appointments
+  const fetchPendingAppointments = useCallback(async () => {
+    try {
+      const res = await fetch(`${APPT_API}?status=pending`);
+      if (!res.ok) throw new Error('Fetch failed');
+      const data = await res.json();
+      setPendingAppointments(data);
+    } catch {
+      // Offline fallback - no pending in demo
+      console.warn('⚠️ Could not fetch pending appointments');
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchPendingAppointments();
+    // Poll every 8 seconds for new requests
+    const interval = setInterval(fetchPendingAppointments, 8000);
+    return () => clearInterval(interval);
+  }, [fetchPendingAppointments]);
+
+  // If user is not logged in, redirect to login page
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // If logged-in user is not an admin, redirect to their patient dashboard portal
+  if (user.role !== 'admin') {
+    return <Navigate to="/patient-dashboard" replace />;
+  }
+
+  const waitingPatients = patients.filter((p) => p.status === 'Waiting');
+  const inProgressPatients = patients.filter((p) => p.status === 'In Progress');
+  const completedPatients = patients.filter((p) => p.status === 'Completed');
+
+  const handleUpdateStatus = (patientId, patientToken, nextStatus) => {
+    updatePatientStatus(patientId, nextStatus);
+
+    if (window.Swal) {
+      const Toast = window.Swal.mixin({
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2500,
+        timerProgressBar: true
+      });
+      Toast.fire({
+        icon: 'success',
+        title: nextStatus === 'In Progress'
+          ? `Consultation started for Token #${patientToken}`
+          : `Consultation completed for Token #${patientToken}`
+      });
+    }
+  };
+
+  // Approve appointment
+  const handleApprove = async (apptId, patientName) => {
+    setProcessingId(apptId);
+    try {
+      const res = await fetch(`${APPT_API}/${apptId}/approve`, { method: 'PUT' });
+      if (!res.ok) throw new Error('Approve failed');
+      const data = await res.json();
+
+      // Remove from pending list
+      setPendingAppointments(prev => prev.filter(a => a._id !== apptId));
+      // Refresh the patient queue to show new patient
+      fetchPatients();
+
+      if (window.Swal) {
+        window.Swal.fire({
+          icon: 'success',
+          title: 'Appointment Approved!',
+          html: `<strong>${patientName}</strong> has been added to the active queue with Token <strong>#${data.appointment?.assignedToken || data.assignedToken || '?'}</strong>.`,
+          confirmButtonColor: '#059669'
+        });
+      }
+    } catch {
+      // Offline fallback
+      setPendingAppointments(prev => prev.filter(a => a._id !== apptId));
+      if (window.Swal) {
+        const Toast = window.Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, timerProgressBar: true });
+        Toast.fire({ icon: 'success', title: `Approved ${patientName} (Offline)` });
+      }
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  // Reject appointment
+  const handleReject = async (apptId, patientName) => {
+    if (!window.Swal) return;
+
+    const { value: reason, isConfirmed } = await window.Swal.fire({
+      title: 'Reject Appointment',
+      html: `Reject appointment for <strong>${patientName}</strong>?<br><br>Please provide a reason:`,
+      input: 'textarea',
+      inputPlaceholder: 'e.g., Doctor not available today, schedule full...',
+      showCancelButton: true,
+      confirmButtonText: 'Reject',
+      confirmButtonColor: '#dc2626',
+      cancelButtonColor: '#64748b',
+      inputValidator: (value) => {
+        if (!value || !value.trim()) return 'Please provide a rejection reason.';
+      }
+    });
+
+    if (!isConfirmed) return;
+
+    setProcessingId(apptId);
+    try {
+      const res = await fetch(`${APPT_API}/${apptId}/reject`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reason.trim() })
+      });
+      if (!res.ok) throw new Error('Reject failed');
+
+      setPendingAppointments(prev => prev.filter(a => a._id !== apptId));
+
+      const Toast = window.Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, timerProgressBar: true });
+      Toast.fire({ icon: 'info', title: `Appointment for ${patientName} rejected` });
+    } catch {
+      setPendingAppointments(prev => prev.filter(a => a._id !== apptId));
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const formatTime = (isoString) => {
+    return new Date(isoString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const maskName = (fullName) => {
+    if (!fullName) return '';
+    return fullName.trim().split(/\s+/).map((n) => n ? `${n[0]}.` : '').join(' ');
+  };
+
+  const maskPhone = (phone) => {
+    if (!phone) return 'N/A';
+    return '******' + phone.slice(-4);
+  };
+
+  // Filter patients list based on dropdown selection
+  const getFilteredPatients = () => {
+    switch (filter) {
+      case 'In Progress':
+        return patients.filter(p => p.status === 'In Progress');
+      case 'Waiting':
+        return patients.filter(p => p.status === 'Waiting');
+      case 'Completed':
+        return patients.filter(p => p.status === 'Completed');
+      case 'Avg Wait':
+        return patients
+          .filter(p => p.status === 'Waiting')
+          .sort((a, b) => getWaitTimeForPatient(a.id) - getWaitTimeForPatient(b.id));
+      case 'All':
+      default:
+        return patients;
+    }
+  };
+
+  const filteredPatients = getFilteredPatients();
+
+  return (
+    <div className="page-container dashboard-container">
+
+      {/* Header with Privacy Toggle */}
+      <div className="dashboard-header">
+        <h1 className="dashboard-title">🩺 {t('nav_doctor_dashboard') || 'Doctor Dashboard'}</h1>
+
+        <button
+          onClick={() => {
+            const nextMode = !privacyMode;
+            setPrivacyMode(nextMode);
+            if (window.Swal) {
+              const Toast = window.Swal.mixin({
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 2000,
+                timerProgressBar: true
+              });
+              Toast.fire({
+                icon: 'info',
+                title: nextMode ? 'Privacy Mode Activated' : 'Privacy Mode Deactivated'
+              });
+            }
+          }}
+          className="privacy-btn"
+          style={{ 
+            backgroundColor: privacyMode ? '#10b981' : '#ef4444',
+            color: '#ffffff',
+            padding: '0.5rem 1.1rem',
+            borderRadius: '12px',
+            border: 'none',
+            fontWeight: '700',
+            fontSize: '0.85rem',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
+            transition: 'all 0.2s ease'
+          }}
+        >
+          {privacyMode ? '🔒 ' + (t('privacy_on') || 'Privacy Mode: ON') : '🔓 ' + (t('privacy_off') || 'Privacy Mode: OFF')}
+        </button>
+      </div>
+
+      {/* ======= PENDING APPOINTMENT REQUESTS SECTION ======= */}
+      {pendingAppointments.length > 0 && (
+        <div style={{
+          marginBottom: '2.5rem',
+          padding: '1.5rem',
+          borderRadius: '20px',
+          border: '2px solid rgba(234, 179, 8, 0.2)',
+          background: 'rgba(234, 179, 8, 0.03)'
+        }}>
+          <h2 style={{
+            margin: '0 0 1.25rem',
+            fontSize: '1.15rem',
+            fontWeight: '800',
+            color: 'var(--text-primary)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem'
+          }}>
+            📋 Pending Check-In Requests
+            <span style={{
+              background: '#eab308',
+              color: '#fff',
+              fontSize: '0.75rem',
+              fontWeight: '800',
+              padding: '0.2rem 0.6rem',
+              borderRadius: '20px',
+              minWidth: '22px',
+              textAlign: 'center',
+              animation: 'pulse 2s infinite'
+            }}>{pendingAppointments.length}</span>
+          </h2>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {pendingAppointments.map(appt => (
+              <div key={appt._id} style={{
+                padding: '1.25rem',
+                borderRadius: '16px',
+                border: '1.5px solid var(--border-color)',
+                background: 'rgba(255, 255, 255, 0.85)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '1rem',
+                transition: 'box-shadow 0.2s ease',
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.04)'
+              }}>
+                {/* Patient Info */}
+                <div style={{ flex: 1, minWidth: '200px' }}>
+                  <p style={{ margin: 0, fontWeight: '800', fontSize: '1rem', color: 'var(--text-primary)' }}>
+                    👤 {privacyMode ? maskName(appt.patientName) : appt.patientName}
+                  </p>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', marginTop: '0.4rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                    <p style={{ margin: 0 }}>📞 {privacyMode ? maskPhone(appt.patientMobile) : appt.patientMobile}</p>
+                    <p style={{ margin: 0 }}>👨‍⚕️ {appt.doctorType}</p>
+                    {appt.symptoms && (
+                      <p style={{ margin: '0.2rem 0 0' }}>
+                        📝 {privacyMode ? (
+                          <span style={{
+                            fontStyle: 'italic',
+                            color: '#e11d48',
+                            backgroundColor: 'rgba(225, 29, 72, 0.05)',
+                            padding: '0.2rem 0.6rem',
+                            borderRadius: '6px',
+                            border: '1px solid rgba(225, 29, 72, 0.15)',
+                            fontWeight: '600',
+                            display: 'inline-block'
+                          }}>
+                            {t('privacy_hidden_label') || 'Hidden for privacy'}
+                          </span>
+                        ) : appt.symptoms}
+                      </p>
+                    )}
+                    <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      🕐 Requested: {new Date(appt.createdAt).toLocaleString()}
+                    </p>
+                    {appt.userEmail && (
+                      <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        📧 By: {privacyMode ? '***@***.com' : appt.userEmail}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div style={{ display: 'flex', gap: '0.75rem', flexShrink: 0 }}>
+                  <button
+                    onClick={() => handleApprove(appt._id, appt.patientName)}
+                    disabled={processingId === appt._id}
+                    style={{
+                      padding: '0.5rem 1.1rem',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: '#059669',
+                      color: '#fff',
+                      fontWeight: '700',
+                      fontSize: '0.85rem',
+                      cursor: processingId === appt._id ? 'wait' : 'pointer',
+                      opacity: processingId === appt._id ? 0.6 : 1,
+                      transition: 'all 0.2s ease',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem'
+                    }}
+                    onMouseEnter={(e) => { if (processingId !== appt._id) e.currentTarget.style.background = '#047857'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = '#059669'; }}
+                  >
+                    ✅ Approve
+                  </button>
+                  <button
+                    onClick={() => handleReject(appt._id, appt.patientName)}
+                    disabled={processingId === appt._id}
+                    style={{
+                      padding: '0.5rem 1.1rem',
+                      borderRadius: '10px',
+                      border: '1.5px solid #dc2626',
+                      background: 'transparent',
+                      color: '#dc2626',
+                      fontWeight: '700',
+                      fontSize: '0.85rem',
+                      cursor: processingId === appt._id ? 'wait' : 'pointer',
+                      opacity: processingId === appt._id ? 0.6 : 1,
+                      transition: 'all 0.2s ease',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem'
+                    }}
+                    onMouseEnter={(e) => { if (processingId !== appt._id) { e.currentTarget.style.background = '#dc2626'; e.currentTarget.style.color = '#fff'; } }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#dc2626'; }}
+                  >
+                    ❌ Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* RESPONSIVE GRID WRAPPER */}
+      <div className="grid-layout">
+
+        {/* LEFT SIDEBAR: Metrics */}
+        <div className="metrics-sidebar">
+          <div className="metric-card metric-in-progress">
+            <h3>In Progress</h3>
+            <p>{inProgressPatients.length}</p>
+          </div>
+
+          <div className="metric-card metric-waiting">
+            <h3>Waiting</h3>
+            <p>{waitingPatients.length}</p>
+          </div>
+
+          <div className="metric-card metric-completed">
+            <h3>Completed</h3>
+            <p>{completedPatients.length}</p>
+          </div>
+
+          <div className="metric-card" style={{ background: 'rgba(99, 102, 241, 0.05)', border: '1px solid rgba(99, 102, 241, 0.15)', color: 'var(--secondary)' }}>
+            <h3>Avg Wait</h3>
+            <p>{getAverageWaitTime()} min</p>
+          </div>
+
+          {/* Pending requests metric */}
+          {pendingAppointments.length > 0 && (
+            <div className="metric-card" style={{ background: 'rgba(234, 179, 8, 0.05)', border: '1px solid rgba(234, 179, 8, 0.15)', color: '#b45309' }}>
+              <h3>Pending</h3>
+              <p>{pendingAppointments.length}</p>
+            </div>
+          )}
+        </div>
+
+        {/* RIGHT MAIN AREA: Patient Queue */}
+        <div>
+
+          {/* Header area with styled dropdown filter */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+            <h2 className="section-title" style={{ margin: 0 }}>Active Queue</h2>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: '700' }}>Filter Queue:</label>
+              <select
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                className="input-field"
+                style={{
+                  margin: 0,
+                  padding: '0.4rem 2rem 0.4rem 1rem',
+                  borderRadius: '10px',
+                  fontSize: '0.85rem',
+                  width: 'auto',
+                  cursor: 'pointer',
+                  borderColor: 'var(--primary)'
+                }}
+              >
+                <option value="All">🌐 All Patients ({patients.length})</option>
+                <option value="In Progress">🩺 In Progress ({inProgressPatients.length})</option>
+                <option value="Waiting">⏳ Waiting ({waitingPatients.length})</option>
+                <option value="Completed">✅ Completed ({completedPatients.length})</option>
+                <option value="Avg Wait">🕒 Sort by Wait Time ({waitingPatients.length})</option>
+              </select>
+            </div>
+          </div>
+
+          {filter === 'Avg Wait' && (
+            <div style={{
+              background: 'rgba(14, 165, 233, 0.05)',
+              border: '1.5px solid rgba(14, 165, 233, 0.15)',
+              color: 'var(--primary-dark)',
+              padding: '1rem',
+              borderRadius: '12px',
+              fontSize: '0.9rem',
+              fontWeight: '600',
+              marginBottom: '1.5rem'
+            }}>
+              🕒 Showing patients waiting in line sorted by estimated arrival/wait times. Clinic average wait is <strong>{getAverageWaitTime()} minutes</strong>.
+            </div>
+          )}
+
+          {filteredPatients.length === 0 ? (
+            <p className="empty-state">No patients match the selected filter.</p>
+          ) : (
+            <div className="queue-list">
+              {filteredPatients.map((patient) => (
+                <div
+                  key={patient.id}
+                  className={`patient-card ${patient.status === 'In Progress' ? 'card-in-progress' : patient.status === 'Completed' ? 'card-completed' : 'card-waiting'}`}
+                  style={{
+                    borderLeft: patient.status === 'Completed' ? '6px solid var(--status-completed)' : undefined
+                  }}
+                >
+                  <div className="patient-info">
+                    <div className="patient-header">
+                      <span className="patient-name">
+                        {privacyMode ? maskName(patient.name) : patient.name}
+                      </span>
+                      <span className="patient-token">
+                        Token #{patient.token}
+                      </span>
+                    </div>
+                    <div className="patient-details">
+                      <p>📞 {privacyMode ? maskPhone(patient.phone) : (patient.phone || 'N/A')}</p>
+                      <p>
+                        ⚕️ Complaint:{' '}
+                        {privacyMode ? (
+                          <span style={{
+                            fontStyle: 'italic',
+                            color: '#e11d48',
+                            backgroundColor: 'rgba(225, 29, 72, 0.05)',
+                            padding: '0.2rem 0.6rem',
+                            borderRadius: '6px',
+                            border: '1px solid rgba(225, 29, 72, 0.15)',
+                            fontWeight: '600',
+                            display: 'inline-block'
+                          }}>
+                            {t('privacy_hidden_label') || 'Hidden for privacy'}
+                          </span>
+                        ) : (
+                          patient.complaint || patient.encounterType
+                        )}
+                      </p>
+                      <p className="patient-time">
+                        Checked in at {formatTime(patient.checkInTime)}
+                        {patient.status === 'Waiting' && ` • Est. Wait: ${getWaitTimeForPatient(patient.id)}m`}
+                        {patient.status === 'Completed' && ` • Status: Completed`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="patient-actions">
+                    {patient.status === 'Waiting' && (
+                      <button onClick={() => handleUpdateStatus(patient.id, patient.token, 'In Progress')} className="btn-primary btn-action">
+                        🩺 {t('start visit') || 'Start Visit'}
+                      </button>
+                    )}
+                    {patient.status === 'In Progress' && (
+                      <button onClick={() => handleUpdateStatus(patient.id, patient.token, 'Completed')} className="btn-primary btn-action btn-complete">
+                        ✅ {t('complete visit') || 'Complete'}
+                      </button>
+                    )}
+                    {patient.status === 'Completed' && (
+                      <span style={{
+                        color: 'var(--status-completed)',
+                        fontWeight: '700',
+                        fontSize: '0.85rem',
+                        textTransform: 'uppercase',
+                        padding: '0.35rem 0.75rem',
+                        backgroundColor: 'var(--status-completed-bg)',
+                        borderRadius: '20px',
+                        border: '1px solid var(--status-completed-border)'
+                      }}>
+                        Finished
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+      </div>
+    </div>
+  );
+}
