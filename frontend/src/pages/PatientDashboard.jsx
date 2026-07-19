@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useQueue } from '../context/QueueContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -9,6 +10,7 @@ export default function PatientDashboard() {
   const { patients, getWaitTimeForPatient } = useQueue();
   const { user } = useAuth();
   const { t } = useLanguage();
+  const location = useLocation();
 
   // UI State
   const [showForm, setShowForm] = useState(false);
@@ -22,7 +24,32 @@ export default function PatientDashboard() {
   const [symptoms, setSymptoms] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Pre-fill form with logged-in user data each time form opens
+  // Auto-open and pre-fill form based on query params from homepage
+  useEffect(() => {
+    if (!user) return;
+    const params = new URLSearchParams(location.search);
+    const docParam = params.get('doctor');
+    if (docParam) {
+      setPatientName(user.name || '');
+      setPatientMobile(user.mobile || '');
+      
+      if (docParam === 'patel') {
+        setDoctorType('Dr. Patel - Cardio');
+      } else if (docParam === 'urgent') {
+        setDoctorType('Urgent Care');
+      } else if (docParam === 'sharma' || docParam === 'general') {
+        setDoctorType('Dr. Sharma - General');
+      } else if (['lite', 'smart', 'comprehensive'].includes(docParam)) {
+        setDoctorType('Dr. Sharma - General');
+        setSymptoms(`Request for Health Package: ${docParam.toUpperCase()}`);
+      } else {
+        setDoctorType('Dr. Sharma - General');
+      }
+      setShowForm(true);
+    }
+  }, [location.search, user]);
+
+  // Pre-fill form with logged-in user data each time form opens manually
   const openForm = () => {
     setPatientName(user?.name || '');
     setPatientMobile(user?.mobile || '');
@@ -138,6 +165,8 @@ export default function PatientDashboard() {
 
   // Separate appointments by status
   const pendingAppts = appointments.filter(a => a.status === 'pending');
+  const activeApprovedAppts = appointments.filter(a => a.status === 'approved' && a.assignedToken && getActiveQueueItem(a));
+  const hasActiveTickets = pendingAppts.length > 0 || activeApprovedAppts.length > 0;
 
   return (
     <div className="page-container dashboard-container">
@@ -150,140 +179,9 @@ export default function PatientDashboard() {
         </div>
       </div>
 
-
-
-
-      {/* === PENDING REQUESTS === */}
-      {pendingAppts.length > 0 && (
-        <div style={{ marginBottom: '2rem' }}>
-          <h2 style={{ fontSize: '1.15rem', fontWeight: '800', color: 'var(--text-primary)', marginBottom: '1rem' }}>
-            ⏳ Pending Requests
-          </h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {pendingAppts.map(appt => (
-              <div key={appt._id} style={{
-                padding: '1.5rem',
-                borderRadius: '16px',
-                border: '2px solid rgba(234, 179, 8, 0.25)',
-                background: 'rgba(234, 179, 8, 0.04)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '1rem',
-                flexWrap: 'wrap'
-              }}>
-                {/* Pulsing dot */}
-                <div style={{
-                  width: '12px', height: '12px', borderRadius: '50%',
-                  background: '#eab308',
-                  boxShadow: '0 0 0 0 rgba(234, 179, 8, 0.4)',
-                  animation: 'pulse 2s infinite',
-                  flexShrink: 0
-                }}></div>
-                <div style={{ flex: 1 }}>
-                  <p style={{ margin: 0, fontWeight: '700', color: 'var(--text-primary)', fontSize: '0.95rem' }}>
-                    {appt.patientName} — {appt.doctorType}
-                  </p>
-                  <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                    Submitted {new Date(appt.createdAt).toLocaleString()} • Awaiting admin approval
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* === ACTIVE QUEUE TICKETS (for approved appointments currently in queue) === */}
-      {appointments.filter(a => a.status === 'approved' && a.assignedToken).map(appt => {
-        const queueItem = getActiveQueueItem(appt);
-        if (!queueItem) return null;
-
-        const patientsAhead = patients.filter(p =>
-          p.encounterType === queueItem.encounterType &&
-          p.status === 'Waiting' &&
-          new Date(p.checkInTime) < new Date(queueItem.checkInTime)
-        ).length;
-
-        return (
-          <div key={appt._id} style={{ maxWidth: '600px', margin: '0 auto 2rem', }}>
-            <div className="checkin-header" style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
-              <h2 className="checkin-title">{t('patient_dashboard_title')}</h2>
-              <p className="checkin-subtitle">{t('patient_dashboard_subtitle')}</p>
-            </div>
-
-            <div className="success-box" style={{
-              background: 'rgba(255, 255, 255, 0.8)',
-              border: '1.5px solid var(--border-color)',
-              borderLeft: queueItem.status === 'In Progress' ? '6px solid var(--status-progress)' : '6px solid var(--status-waiting)',
-              padding: '2.5rem',
-              borderRadius: '20px',
-              textAlign: 'center'
-            }}>
-              <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>
-                {queueItem.status === 'In Progress' ? '🩺' : '⏳'}
-              </div>
-
-              <p style={{ fontSize: '1.1rem', color: 'var(--text-secondary)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold' }}>
-                {queueItem.status === 'In Progress' ? '🟢 Now Serving' : '⏳ In Queue'}
-              </p>
-
-              <h3 style={{ fontSize: '2.2rem', fontWeight: '800', color: 'var(--text-primary)', margin: '0.5rem 0' }}>
-                #{queueItem.token}
-              </h3>
-
-              <div style={{ margin: '1.5rem 0', padding: '1rem', background: 'rgba(15, 23, 42, 0.03)', borderRadius: '12px' }}>
-                <p style={{ margin: '0.25rem 0', fontSize: '1.05rem', color: 'var(--text-primary)', fontWeight: '600' }}>
-                  👨‍⚕️ {queueItem.encounterType}
-                </p>
-                <p style={{ margin: '0.25rem 0', fontSize: '0.95rem', color: 'var(--text-secondary)' }}>
-                  👤 Patient: {appt.patientName}
-                </p>
-              </div>
-
-              <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem', marginTop: '1.5rem' }}>
-                <p style={{ fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
-                  {t('label_estimated_wait')}
-                </p>
-                <h4 style={{
-                  fontSize: '1.6rem',
-                  fontWeight: '800',
-                  color: queueItem.status === 'In Progress' ? 'var(--status-progress)' : 'var(--status-waiting)'
-                }}>
-                  {queueItem.status === 'In Progress'
-                    ? t('immediate_visit')
-                    : `${getWaitTimeForPatient(queueItem.id)} ${t('mins_label')}`}
-                </h4>
-              </div>
-
-              {queueItem.status === 'Waiting' && (
-                <div style={{
-                  marginTop: '1.5rem',
-                  padding: '1.25rem',
-                  background: 'rgba(2, 132, 199, 0.05)',
-                  border: '1.5px solid rgba(2, 132, 199, 0.1)',
-                  borderRadius: '16px',
-                  textAlign: 'left'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '1.35rem' }}>👥</span>
-                    <div>
-                      <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                        {t('label_patients_ahead')}
-                      </p>
-                      <p style={{ margin: 0, fontSize: '1.2rem', fontWeight: '800', color: 'var(--primary-dark)' }}>
-                        {patientsAhead === 0 ? t('label_you_are_next') : `${patientsAhead} patients`}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })}
-
       {/* === CHECK-IN BUTTON or FORM === */}
-      {!showForm ? (
+      {hasActiveTickets && !showForm ? (
+        /* DOTTED CARD (Displayed when patient has active visit request but form is collapsed) */
         <div style={{
           maxWidth: '500px',
           margin: '0 auto',
@@ -295,7 +193,7 @@ export default function PatientDashboard() {
           cursor: 'pointer',
           transition: 'all 0.3s ease'
         }}
-          onClick={openForm}
+          onClick={() => setShowForm(true)}
           onMouseEnter={(e) => {
             e.currentTarget.style.borderColor = 'rgba(2, 132, 199, 0.4)';
             e.currentTarget.style.background = 'rgba(2, 132, 199, 0.05)';
@@ -319,18 +217,18 @@ export default function PatientDashboard() {
             </svg>
           </div>
           <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.25rem', fontWeight: '800', color: 'var(--text-primary)' }}>
-            Check In for Visit
+            Check for another visit
           </h3>
           <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
             Request an appointment by filling a quick check-in form. You can also check-in on behalf of a family member.
           </p>
         </div>
       ) : (
-        /* CHECK-IN FORM */
+        /* CHECK-IN FORM (Displayed directly if no active tickets, or expanded) */
         <div className="checkin-container" style={{ maxWidth: '600px', margin: '0 auto' }}>
           <div className="checkin-header">
-            <h2 className="checkin-title">🏥 Check-In Form</h2>
-            <p className="checkin-subtitle">Fill in the visit details. Your request will be sent to the admin for approval.</p>
+            <h2 className="checkin-title">🏥 Register for Visit</h2>
+            <p className="checkin-subtitle">Fill in the visit details to join the active queue.</p>
           </div>
 
           <form onSubmit={handleSubmit} className="checkin-form">
@@ -386,27 +284,29 @@ export default function PatientDashboard() {
               />
             </div>
 
-            <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem' }}>
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                style={{
-                  flex: 1,
-                  padding: '0.75rem',
-                  borderRadius: '12px',
-                  border: '1.5px solid var(--border-color)',
-                  background: 'transparent',
-                  color: 'var(--text-secondary)',
-                  fontWeight: '700',
-                  fontSize: '0.95rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease'
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--text-secondary)'}
-                onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
-              >
-                Cancel
-              </button>
+            <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
+              {hasActiveTickets && (
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  style={{
+                    flex: 1,
+                    padding: '0.75rem',
+                    borderRadius: '12px',
+                    border: '1.5px solid var(--border-color)',
+                    background: 'transparent',
+                    color: 'var(--text-secondary)',
+                    fontWeight: '700',
+                    fontSize: '0.95rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease'
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--text-secondary)'}
+                  onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
+                >
+                  Cancel
+                </button>
+              )}
               <button type="submit" disabled={submitting} className="btn-primary" style={{ flex: 2 }}>
                 {submitting ? 'Submitting...' : '🏥 Check In Now'}
               </button>
@@ -414,9 +314,6 @@ export default function PatientDashboard() {
           </form>
         </div>
       )}
-
-
-
 
       {/* Loading state */}
       {loading && appointments.length === 0 && (

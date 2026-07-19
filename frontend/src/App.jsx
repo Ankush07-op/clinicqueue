@@ -10,11 +10,12 @@ import Footer from './components/Footer.jsx'; // <-- Import the new Footer
 import Login from './pages/Login.jsx'; // <-- Import Login page
 import PatientDashboard from './pages/PatientDashboard.jsx'; // <-- Import Patient Dashboard
 import ProfileSettings from './pages/ProfileSettings.jsx'; // <-- Import Profile Settings
+import LiveTicket from './pages/LiveTicket.jsx'; // <-- Import Live Ticket
 
 function AppContent() {
   const location = useLocation();
   // Hides the footer on staff/doctor management/display workspaces for clean UI space
-  const showFooter = !['/dashboard', '/doctor-dashboard', '/staff-dashboard', '/display', '/profile-settings'].includes(location.pathname);
+  const showFooter = !['/dashboard', '/doctor-dashboard', '/staff-dashboard', '/display', '/profile-settings', '/live-ticket'].includes(location.pathname);
 
   return (
     <>
@@ -32,6 +33,7 @@ function AppContent() {
         <Route path="/login" element={<Login />} />
         <Route path="/patient-dashboard" element={<PatientDashboard />} />
         <Route path="/profile-settings" element={<ProfileSettings />} />
+        <Route path="/live-ticket" element={<LiveTicket />} />
       </Routes>
 
       {showFooter && <Footer />}

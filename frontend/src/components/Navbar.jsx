@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 import { useQueue } from '../context/QueueContext';
 import { useAuth } from '../context/AuthContext';
@@ -17,6 +17,7 @@ export default function Navbar() {
   const [notifications, setNotifications] = useState([]);
   const [history, setHistory] = useState([]);
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Fetch unseen notifications for patient users
   const fetchNotifications = useCallback(async () => {
@@ -100,7 +101,7 @@ export default function Navbar() {
         logoutUser();
         setMenuOpen(false);
         navigate('/');
-        
+
         const Toast = window.Swal.mixin({
           toast: true,
           position: 'top-end',
@@ -119,17 +120,17 @@ export default function Navbar() {
   return (
     <nav className="navbar">
       <div className="navbar-container">
-        
-        <Link 
-          to={!user ? '/' : user.role === 'admin' ? '/doctor-dashboard' : '/patient-dashboard'} 
-          className="navbar-brand" 
+
+        <Link
+          to="/"
+          className="navbar-brand"
           style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', textDecoration: 'none' }}
           onClick={() => setMenuOpen(false)}
         >
-          <img 
-            src="/logo.png" 
-            alt="ClinicQueue Logo" 
-            style={{ 
+          <img
+            src="/logo.png"
+            alt="ClinicQueue Logo"
+            style={{
               height: '38px',
               width: 'auto',
               objectFit: 'contain',
@@ -138,15 +139,15 @@ export default function Navbar() {
               padding: '3px 8px',
               borderRadius: '8px',
               boxShadow: '0 2px 8px rgba(0,0,0,0.15)'
-            }} 
+            }}
           />
           {!backendOnline && (
-            <span style={{ 
-              fontSize: '0.7rem', 
-              backgroundColor: '#e11d48', 
-              color: 'white', 
-              padding: '0.2rem 0.6rem', 
-              borderRadius: '20px', 
+            <span style={{
+              fontSize: '0.7rem',
+              backgroundColor: '#e11d48',
+              color: 'white',
+              padding: '0.2rem 0.6rem',
+              borderRadius: '20px',
               fontWeight: '500',
               letterSpacing: '0.5px',
               animation: 'pulse 2s infinite'
@@ -163,41 +164,25 @@ export default function Navbar() {
               {language === 'en' ? 'अ/A (Hindi)' : 'A/अ (English)'}
             </button>
           )}
-          
-          {/* Only show hamburger button if user is logged in to toggle active pages list */}
-          {user && (
-            <button 
-              onClick={() => setMenuOpen(!menuOpen)} 
-              className="hamburger-btn" 
-              aria-label="Toggle Navigation Menu"
-            >
-              {menuOpen ? '✕' : '☰'}
-            </button>
-          )}
-        </div>
 
-        <div className={`navbar-links ${menuOpen ? 'open' : ''}`} style={{ display: user ? undefined : 'flex' }}>
-          {!user ? (
-            // NOT LOGGED IN: Only show Login button (White highlighted button)
-            <Link 
-              to="/login" 
-              onClick={() => setMenuOpen(false)} 
-              style={{ 
+          {!user && !location.pathname.toLowerCase().startsWith('/login') && (
+            <Link
+              to="/login"
+              style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 background: '#ffffff',
                 color: '#0f172a',
-                padding: '0.6rem 1.4rem',
+                padding: '0.5rem 1.1rem',
                 borderRadius: '12px',
-                fontSize: '0.95rem',
+                fontSize: '0.88rem',
                 fontWeight: '700',
                 textDecoration: 'none',
                 border: 'none',
                 cursor: 'pointer',
                 transition: 'all 0.2s ease',
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
-                margin: '0.5rem 0'
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)'
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.background = '#f1f5f9';
@@ -208,16 +193,29 @@ export default function Navbar() {
                 e.currentTarget.style.transform = 'translateY(0)';
               }}
             >
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style={{ marginRight: '8px' }}>
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
                 <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
                 <polyline points="10 17 15 12 10 7" />
                 <line x1="15" y1="12" x2="3" y2="12" />
               </svg>
               {t('nav_login')}
             </Link>
-          ) : (
-            // LOGGED IN
-            <>
+          )}
+
+          {/* Only show hamburger button if user is logged in to toggle active pages list */}
+          {user && (
+            <button
+              onClick={() => setMenuOpen(!menuOpen)}
+              className="hamburger-btn"
+              aria-label="Toggle Navigation Menu"
+            >
+              {menuOpen ? '✕' : '☰'}
+            </button>
+          )}
+        </div>
+
+        {user && (
+          <div className={`navbar-links ${menuOpen ? 'open' : ''}`}>
               {user.role === 'admin' ? (
                 <>
                   <Link to="/doctor-dashboard" className="navbar-item" onClick={() => setMenuOpen(false)}>
@@ -231,11 +229,16 @@ export default function Navbar() {
                   </Link>
                 </>
               ) : (
-                <Link to="/patient-dashboard" className="navbar-item" onClick={() => setMenuOpen(false)}>
-                  🎫 {t('patient_dashboard_title')}
-                </Link>
+                <>
+                  <Link to="/live-ticket" className="navbar-item" onClick={() => setMenuOpen(false)}>
+                    🎫 {t('patient_dashboard_title')}
+                  </Link>
+                  <Link to="/display" className="navbar-item" onClick={() => setMenuOpen(false)}>
+                    📺 {t('nav_display')}
+                  </Link>
+                </>
               )}
-              
+
               {/* Bell Icon for Notifications (Patient only) */}
               {user.role !== 'admin' && (
                 <div style={{ position: 'relative', display: 'inline-flex', marginLeft: '0.5rem', alignSelf: 'center' }} className="bell-dropdown-wrapper">
@@ -443,7 +446,7 @@ export default function Navbar() {
               )}
               {/* Profile dropdown trigger */}
               <div style={{ position: 'relative', display: 'inline-flex', marginLeft: '0.5rem', alignSelf: 'center' }} className="profile-dropdown-wrapper">
-                <div 
+                <div
                   onClick={() => setDropdownOpen(!dropdownOpen)}
                   style={{
                     display: 'flex',
@@ -469,22 +472,22 @@ export default function Navbar() {
                   }}
                 >
                   {user.profilePicture ? (
-                    <img 
-                      src={user.profilePicture} 
-                      alt="User Avatar" 
-                      style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} 
+                    <img
+                      src={user.profilePicture}
+                      alt="User Avatar"
+                      style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }}
                     />
                   ) : (
-                    <span style={{ 
-                      fontSize: '0.95rem', 
-                      fontWeight: '800', 
+                    <span style={{
+                      fontSize: '0.95rem',
+                      fontWeight: '800',
                       color: '#ffffff',
                       textTransform: 'uppercase'
                     }}>
                       {user.name.charAt(0)}
                     </span>
                   )}
-                  
+
                   {/* Status dot */}
                   <span style={{
                     position: 'absolute',
@@ -606,10 +609,9 @@ export default function Navbar() {
                   </div>
                 )}
               </div>
-            </>
-          )}
-        </div>
-        
+          </div>
+        )}
+
       </div>
     </nav>
   );
