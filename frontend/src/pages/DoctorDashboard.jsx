@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 const APPT_API = 'http://localhost:5000/api/appointments';
 
 export default function DoctorDashboard() {
-  const { patients, updatePatientStatus, getAverageWaitTime, getWaitTimeForPatient, fetchPatients } = useQueue();
+  const { patients, updatePatientStatus, getAverageWaitTime, getWaitTimeForPatient, fetchPatients, addPatient } = useQueue();
   const { t } = useLanguage();
   const { user } = useAuth();
 
@@ -34,15 +34,18 @@ export default function DoctorDashboard() {
       const data = await res.json();
       setPendingAppointments(data);
     } catch {
-      // Offline fallback - no pending in demo
-      console.warn('⚠️ Could not fetch pending appointments');
+      // Offline / LocalStorage fallback
+      console.warn('⚠️ Could not fetch pending appointments from API, reading local fallback');
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const pending = shared.filter(a => a.status === 'pending');
+      setPendingAppointments(pending);
     }
   }, []);
 
   useEffect(() => {
     fetchPendingAppointments();
-    // Poll every 8 seconds for new requests
-    const interval = setInterval(fetchPendingAppointments, 8000);
+    // Poll every 5 seconds for new requests
+    const interval = setInterval(fetchPendingAppointments, 5000);
     return () => clearInterval(interval);
   }, [fetchPendingAppointments]);
 
@@ -88,25 +91,53 @@ export default function DoctorDashboard() {
       if (!res.ok) throw new Error('Approve failed');
       const data = await res.json();
 
+      const assignedToken = data.appointment?.assignedToken || data.assignedToken;
+
       // Remove from pending list
       setPendingAppointments(prev => prev.filter(a => a._id !== apptId));
-      // Refresh the patient queue to show new patient
+
+      // Update shared localStorage if exists
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const updatedShared = shared.map(a => a._id === apptId ? { ...a, status: 'approved', assignedToken } : a);
+      localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
+
       fetchPatients();
 
       if (window.Swal) {
         window.Swal.fire({
           icon: 'success',
           title: 'Appointment Approved!',
-          html: `<strong>${patientName}</strong> has been added to the active queue with Token <strong>#${data.appointment?.assignedToken || data.assignedToken || '?'}</strong>.`,
+          html: `<strong>${patientName}</strong> has been added to the active queue with Token <strong>#${assignedToken || '?'}</strong>.`,
           confirmButtonColor: '#059669'
         });
       }
     } catch {
       // Offline fallback
+      const apptToApprove = pendingAppointments.find(a => a._id === apptId);
+      let assignedToken = '?';
+      if (apptToApprove) {
+        const added = await addPatient({
+          name: apptToApprove.patientName,
+          phone: apptToApprove.patientMobile,
+          encounterType: apptToApprove.doctorType,
+          complaint: apptToApprove.symptoms || apptToApprove.doctorType
+        });
+        assignedToken = added.token;
+      }
+
       setPendingAppointments(prev => prev.filter(a => a._id !== apptId));
+
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const updatedShared = shared.map(a => a._id === apptId ? { ...a, status: 'approved', assignedToken } : a);
+      localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
+
       if (window.Swal) {
-        const Toast = window.Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, timerProgressBar: true });
-        Toast.fire({ icon: 'success', title: `Approved ${patientName} (Offline)` });
+        window.Swal.fire({
+          icon: 'success',
+          title: 'Appointment Approved (Offline)!',
+          html: `<strong>${patientName}</strong> has been added to the active queue with Token <strong>#${assignedToken}</strong>.`,
+          confirmButtonColor: '#059669'
+        });
       }
     } finally {
       setProcessingId(null);
@@ -144,10 +175,17 @@ export default function DoctorDashboard() {
 
       setPendingAppointments(prev => prev.filter(a => a._id !== apptId));
 
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const updatedShared = shared.map(a => a._id === apptId ? { ...a, status: 'rejected', rejectionReason: reason.trim() } : a);
+      localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
+
       const Toast = window.Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, timerProgressBar: true });
       Toast.fire({ icon: 'info', title: `Appointment for ${patientName} rejected` });
     } catch {
       setPendingAppointments(prev => prev.filter(a => a._id !== apptId));
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const updatedShared = shared.map(a => a._id === apptId ? { ...a, status: 'rejected', rejectionReason: reason.trim() } : a);
+      localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
     } finally {
       setProcessingId(null);
     }

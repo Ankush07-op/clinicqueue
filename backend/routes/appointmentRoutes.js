@@ -1,12 +1,39 @@
 import express from 'express';
 import mongoose from 'mongoose';
+import fs from 'fs';
+import path from 'path';
 import Appointment from '../models/Appointment.js';
 import Patient from '../models/Patient.js';
+import { loadFallbackPatients, saveFallbackPatients } from './patientRoutes.js';
 
 const router = express.Router();
 
-// Fallback in-memory array when MongoDB connection is unavailable
-let inMemoryAppointments = [];
+// File persistence for fallback mode
+const fallbackFilePath = path.resolve('data', 'appointments_fallback.json');
+
+const loadFallbackAppointments = () => {
+  try {
+    if (fs.existsSync(fallbackFilePath)) {
+      const data = fs.readFileSync(fallbackFilePath, 'utf8');
+      return JSON.parse(data);
+    }
+  } catch (err) {
+    console.error('Failed to load fallback appointments file:', err.message);
+  }
+  return [];
+};
+
+const saveFallbackAppointments = (appts) => {
+  try {
+    const dir = path.dirname(fallbackFilePath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(fallbackFilePath, JSON.stringify(appts, null, 2), 'utf8');
+  } catch (err) {
+    console.error('Failed to save fallback appointments file:', err.message);
+  }
+};
+
+let inMemoryAppointments = loadFallbackAppointments();
 
 // 1. POST: Create a new appointment request (Patient side)
 router.post('/', async (req, res) => {
@@ -19,7 +46,8 @@ router.post('/', async (req, res) => {
 
     // If database is not connected, fallback to local in-memory array
     if (mongoose.connection.readyState !== 1) {
-      console.log('⚠️ MongoDB disconnected. Storing appointment in local memory.');
+      console.log('⚠️ MongoDB disconnected. Storing appointment in local fallback file.');
+      inMemoryAppointments = loadFallbackAppointments();
       const mockAppointment = {
         _id: 'appt_' + Date.now() + Math.random().toString(36).substr(2, 4),
         userId, userEmail, patientName, patientMobile, doctorType,
@@ -31,7 +59,8 @@ router.post('/', async (req, res) => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
-      inMemoryAppointments.push(mockAppointment);
+      inMemoryAppointments.unshift(mockAppointment);
+      saveFallbackAppointments(inMemoryAppointments);
       return res.status(201).json(mockAppointment);
     }
 
@@ -52,6 +81,7 @@ router.get('/', async (req, res) => {
     const { userId, status } = req.query;
 
     if (mongoose.connection.readyState !== 1) {
+      inMemoryAppointments = loadFallbackAppointments();
       let results = [...inMemoryAppointments];
       if (userId) results = results.filter(a => a.userId === userId);
       if (status) results = results.filter(a => a.status === status);
@@ -76,16 +106,35 @@ router.put('/:id/approve', async (req, res) => {
 
     // If database is not connected, fallback to local in-memory
     if (mongoose.connection.readyState !== 1) {
+      inMemoryAppointments = loadFallbackAppointments();
       const appt = inMemoryAppointments.find(a => a._id === id);
       if (!appt) return res.status(404).json({ message: 'Appointment not found' });
       
+      const pts = loadFallbackPatients();
+      const lastPatient = pts.length > 0 ? pts[pts.length - 1] : null;
+      const nextToken = lastPatient && lastPatient.token ? lastPatient.token + 1 : 1;
+
       appt.status = 'approved';
+      appt.assignedToken = nextToken;
       appt.seenByPatient = false;
       appt.updatedAt = new Date().toISOString();
 
-      // Also add to in-memory patient queue (import not needed, handled by patientRoutes in-memory)
-      // We return the appointment; the frontend will also call addPatient
-      return res.status(200).json(appt);
+      const mockPatient = {
+        _id: 'mock_' + Date.now() + Math.random().toString(36).substr(2, 4),
+        name: appt.patientName,
+        phone: appt.patientMobile,
+        encounterType: appt.doctorType,
+        complaint: appt.symptoms || appt.doctorType,
+        token: nextToken,
+        status: 'Waiting',
+        checkInTime: new Date().toISOString()
+      };
+
+      pts.push(mockPatient);
+      saveFallbackPatients(pts);
+      saveFallbackAppointments(inMemoryAppointments);
+
+      return res.status(200).json({ appointment: appt, patient: mockPatient });
     }
 
     const appointment = await Appointment.findById(id);
@@ -122,6 +171,7 @@ router.put('/:id/reject', async (req, res) => {
     const { reason } = req.body;
 
     if (mongoose.connection.readyState !== 1) {
+      inMemoryAppointments = loadFallbackAppointments();
       const appt = inMemoryAppointments.find(a => a._id === id);
       if (!appt) return res.status(404).json({ message: 'Appointment not found' });
       
@@ -129,6 +179,7 @@ router.put('/:id/reject', async (req, res) => {
       appt.rejectionReason = reason || 'No reason provided';
       appt.seenByPatient = false;
       appt.updatedAt = new Date().toISOString();
+      saveFallbackAppointments(inMemoryAppointments);
       return res.status(200).json(appt);
     }
 
@@ -152,9 +203,11 @@ router.put('/:id/mark-seen', async (req, res) => {
     const { id } = req.params;
 
     if (mongoose.connection.readyState !== 1) {
+      inMemoryAppointments = loadFallbackAppointments();
       const appt = inMemoryAppointments.find(a => a._id === id);
       if (!appt) return res.status(404).json({ message: 'Appointment not found' });
       appt.seenByPatient = true;
+      saveFallbackAppointments(inMemoryAppointments);
       return res.status(200).json(appt);
     }
 

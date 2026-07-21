@@ -32,18 +32,25 @@ export default function Navbar() {
       const seen = data.filter(a => (a.status === 'approved' || a.status === 'rejected') && a.seenByPatient);
       setHistory(seen);
     } catch {
-      // Offline fallback
+      // Fallback: load from user-specific cache and shared cache
       const cached = JSON.parse(localStorage.getItem('clinic_appointments_' + user.id) || '[]');
-      const unseen = cached.filter(a => (a.status === 'approved' || a.status === 'rejected') && !a.seenByPatient);
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const sharedUser = shared.filter(a => a.userId === user.id);
+
+      const map = new Map();
+      [...sharedUser, ...cached].forEach(item => map.set(item._id, item));
+      const merged = Array.from(map.values());
+
+      const unseen = merged.filter(a => (a.status === 'approved' || a.status === 'rejected') && !a.seenByPatient);
       setNotifications(unseen);
-      const seen = cached.filter(a => (a.status === 'approved' || a.status === 'rejected') && a.seenByPatient);
+      const seen = merged.filter(a => (a.status === 'approved' || a.status === 'rejected') && a.seenByPatient);
       setHistory(seen);
     }
   }, [user]);
 
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 8000);
+    const interval = setInterval(fetchNotifications, 5000);
     return () => clearInterval(interval);
   }, [fetchNotifications]);
 
@@ -52,6 +59,16 @@ export default function Navbar() {
     try {
       await fetch(`${APPT_API}/${apptId}/mark-seen`, { method: 'PUT' });
     } catch { /* ignore offline */ }
+    
+    // Update local shared storage
+    const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+    const updatedShared = shared.map(a => a._id === apptId ? { ...a, seenByPatient: true } : a);
+    localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
+
+    const userCached = JSON.parse(localStorage.getItem('clinic_appointments_' + (user?.id || '')) || '[]');
+    const updatedUser = userCached.map(a => a._id === apptId ? { ...a, seenByPatient: true } : a);
+    localStorage.setItem('clinic_appointments_' + (user?.id || ''), JSON.stringify(updatedUser));
+
     setNotifications(prev => prev.filter(n => n._id !== apptId));
   };
 
@@ -60,6 +77,15 @@ export default function Navbar() {
     for (const n of notifications) {
       try { await fetch(`${APPT_API}/${n._id}/mark-seen`, { method: 'PUT' }); } catch { /* ignore */ }
     }
+
+    const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+    const updatedShared = shared.map(a => a.userId === user?.id ? { ...a, seenByPatient: true } : a);
+    localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
+
+    const userCached = JSON.parse(localStorage.getItem('clinic_appointments_' + (user?.id || '')) || '[]');
+    const updatedUser = userCached.map(a => a.userId === user?.id ? { ...a, seenByPatient: true } : a);
+    localStorage.setItem('clinic_appointments_' + (user?.id || ''), JSON.stringify(updatedUser));
+
     setNotifications([]);
   };
 

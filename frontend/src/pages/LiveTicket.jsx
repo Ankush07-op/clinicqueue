@@ -23,9 +23,16 @@ export default function LiveTicket() {
       const data = await res.json();
       setAppointments(data);
     } catch {
-      // Fallback: load from localStorage
+      // Fallback: load from user-specific cache and shared cache
       const cached = JSON.parse(localStorage.getItem('clinic_appointments_' + user.id) || '[]');
-      setAppointments(cached);
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const sharedUser = shared.filter(a => a.userId === user.id);
+
+      // Merge and deduplicate by _id
+      const map = new Map();
+      [...sharedUser, ...cached].forEach(item => map.set(item._id, item));
+      const merged = Array.from(map.values()).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      setAppointments(merged);
     } finally {
       setLoading(false);
     }
@@ -33,7 +40,7 @@ export default function LiveTicket() {
 
   useEffect(() => {
     fetchAppointments();
-    const interval = setInterval(fetchAppointments, 10000);
+    const interval = setInterval(fetchAppointments, 5000);
     return () => clearInterval(interval);
   }, [fetchAppointments]);
 

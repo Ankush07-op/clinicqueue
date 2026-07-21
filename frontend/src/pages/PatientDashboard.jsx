@@ -67,9 +67,16 @@ export default function PatientDashboard() {
       const data = await res.json();
       setAppointments(data);
     } catch {
-      // Fallback: load from localStorage
+      // Fallback: load from user-specific cache and shared cache
       const cached = JSON.parse(localStorage.getItem('clinic_appointments_' + user.id) || '[]');
-      setAppointments(cached);
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const sharedUser = shared.filter(a => a.userId === user.id);
+
+      // Merge and deduplicate by _id
+      const map = new Map();
+      [...sharedUser, ...cached].forEach(item => map.set(item._id, item));
+      const merged = Array.from(map.values()).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      setAppointments(merged);
     } finally {
       setLoading(false);
     }
@@ -77,8 +84,8 @@ export default function PatientDashboard() {
 
   useEffect(() => {
     fetchAppointments();
-    // Poll every 10 seconds for admin decisions
-    const interval = setInterval(fetchAppointments, 10000);
+    // Poll every 5 seconds for admin decisions
+    const interval = setInterval(fetchAppointments, 5000);
     return () => clearInterval(interval);
   }, [fetchAppointments]);
 
@@ -106,6 +113,12 @@ export default function PatientDashboard() {
       if (!res.ok) throw new Error('Submit failed');
       const newAppt = await res.json();
       setAppointments(prev => [newAppt, ...prev]);
+
+      // Add to shared storage too
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const updatedShared = [newAppt, ...shared.filter(a => a._id !== newAppt._id)];
+      localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
+
       setShowForm(false);
 
       if (window.Swal) {
@@ -131,6 +144,12 @@ export default function PatientDashboard() {
       const updated = [mockAppt, ...appointments];
       setAppointments(updated);
       localStorage.setItem('clinic_appointments_' + user.id, JSON.stringify(updated));
+
+      // Also append to shared key
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const updatedShared = [mockAppt, ...shared.filter(a => a._id !== mockAppt._id)];
+      localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
+
       setShowForm(false);
 
       if (window.Swal) {

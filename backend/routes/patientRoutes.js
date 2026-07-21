@@ -1,11 +1,37 @@
 import express from 'express';
 import mongoose from 'mongoose';
+import fs from 'fs';
+import path from 'path';
 import Patient from '../models/Patient.js';
 
 const router = express.Router();
 
-// Fallback in-memory array when MongoDB connection is unavailable
-let inMemoryPatients = [];
+// File persistence for fallback mode
+const fallbackFilePath = path.resolve('data', 'patients_fallback.json');
+
+export const loadFallbackPatients = () => {
+  try {
+    if (fs.existsSync(fallbackFilePath)) {
+      const data = fs.readFileSync(fallbackFilePath, 'utf8');
+      return JSON.parse(data);
+    }
+  } catch (err) {
+    console.error('Failed to load fallback patients file:', err.message);
+  }
+  return [];
+};
+
+export const saveFallbackPatients = (pts) => {
+  try {
+    const dir = path.dirname(fallbackFilePath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(fallbackFilePath, JSON.stringify(pts, null, 2), 'utf8');
+  } catch (err) {
+    console.error('Failed to save fallback patients file:', err.message);
+  }
+};
+
+let inMemoryPatients = loadFallbackPatients();
 
 // 1. GET: Fetch all active patients (Waiting or In Progress)
 router.get('/', async (req, res) => {
@@ -13,6 +39,7 @@ router.get('/', async (req, res) => {
     // If database is not connected, fallback to local in-memory array
     if (mongoose.connection.readyState !== 1) {
       console.log('⚠️ MongoDB disconnected. Serving patient queue from local memory.');
+      inMemoryPatients = loadFallbackPatients();
       const activePatients = inMemoryPatients.sort(
         (a, b) => new Date(a.checkInTime) - new Date(b.checkInTime)
       );
@@ -49,6 +76,7 @@ router.post('/', async (req, res) => {
         checkInTime: new Date().toISOString()
       };
       inMemoryPatients.push(mockPatient);
+      saveFallbackPatients(inMemoryPatients);
       return res.status(201).json(mockPatient);
     }
 
@@ -80,6 +108,7 @@ router.put('/:id/status', async (req, res) => {
         return res.status(404).json({ message: 'Patient not found in memory' });
       }
       patient.status = status;
+      saveFallbackPatients(inMemoryPatients);
       return res.status(200).json(patient);
     }
 

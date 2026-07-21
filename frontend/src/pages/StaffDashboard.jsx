@@ -38,11 +38,9 @@ export default function StaffDashboard() {
   const { t } = useLanguage();
   const { user } = useAuth();
 
-  // State for staff list (loaded from LocalStorage or pre-seeded)
-  const [staffList, setStaffList] = useState(() => {
-    const saved = localStorage.getItem('clinic_staff_members');
-    return saved ? JSON.parse(saved) : DEFAULT_STAFF;
-  });
+  // State for staff list
+  const [staffList, setStaffList] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   // State for new staff form
   const [newName, setNewName] = useState('');
@@ -57,9 +55,35 @@ export default function StaffDashboard() {
   const [editTodayHours, setEditTodayHours] = useState('');
   const [editMonthlyHours, setEditMonthlyHours] = useState('');
 
-  // Sync to LocalStorage
+  const STAFF_API = 'http://localhost:5000/api/staff';
+
+  // Fetch staff list from backend
+  const fetchStaff = async () => {
+    try {
+      const res = await fetch(STAFF_API);
+      if (!res.ok) throw new Error('Fetch failed');
+      const data = await res.json();
+      const formatted = data.map(s => ({ ...s, id: s._id || s.id }));
+      setStaffList(formatted);
+      localStorage.setItem('clinic_staff_members', JSON.stringify(formatted));
+    } catch {
+      console.warn('⚠️ Backend staff API offline. Loading from fallback cache.');
+      const saved = localStorage.getItem('clinic_staff_members');
+      setStaffList(saved ? JSON.parse(saved) : DEFAULT_STAFF.map((s, idx) => ({ ...s, id: 'staff_seed_' + idx })));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    localStorage.setItem('clinic_staff_members', JSON.stringify(staffList));
+    fetchStaff();
+  }, []);
+
+  // Sync to LocalStorage whenever staffList updates (keeps fallback cache current)
+  useEffect(() => {
+    if (staffList.length > 0) {
+      localStorage.setItem('clinic_staff_members', JSON.stringify(staffList));
+    }
   }, [staffList]);
 
   // Auth Protection
@@ -79,23 +103,39 @@ export default function StaffDashboard() {
     setEditMonthlyHours(staff.monthlyHours.toString());
   };
 
-  const handleSaveEdit = (e) => {
+  const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editName.trim()) return;
 
-    setStaffList(prevList =>
-      prevList.map(staff =>
-        staff.id === editingStaff.id
-          ? {
-            ...staff,
-            name: editName,
-            role: editRole,
-            todayHours: parseFloat(editTodayHours) || 0,
-            monthlyHours: parseFloat(editMonthlyHours) || 0
-          }
-          : staff
-      )
-    );
+    const updatedData = {
+      name: editName,
+      role: editRole,
+      todayHours: parseFloat(editTodayHours) || 0,
+      monthlyHours: parseFloat(editMonthlyHours) || 0
+    };
+
+    try {
+      const res = await fetch(`${STAFF_API}/${editingStaff.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedData)
+      });
+      if (!res.ok) throw new Error('Update failed');
+      const data = await res.json();
+
+      setStaffList(prevList =>
+        prevList.map(staff =>
+          staff.id === editingStaff.id ? { ...data, id: data._id || data.id } : staff
+        )
+      );
+    } catch {
+      // Local fallback
+      setStaffList(prevList =>
+        prevList.map(staff =>
+          staff.id === editingStaff.id ? { ...staff, ...updatedData } : staff
+        )
+      );
+    }
     setEditingStaff(null);
 
     if (window.Swal) {
@@ -109,7 +149,7 @@ export default function StaffDashboard() {
   };
 
   // Toggle Shift: Check In or Check Out
-  const handleToggleShift = (staffId) => {
+  const handleToggleShift = async (staffId) => {
     const staff = staffList.find(s => s.id === staffId);
     if (!staff) return;
 
@@ -131,50 +171,80 @@ export default function StaffDashboard() {
       });
     }
 
-    setStaffList(prevList =>
-      prevList.map(item => {
-        if (item.id !== staffId) return item;
+    const now = new Date().toISOString();
+    let updatedShiftData = {};
 
-        const now = Date.now();
-        if (item.status === 'Offline') {
-          // Check In
-          return {
-            ...item,
-            status: 'Online',
-            checkInTime: now
-          };
-        } else {
-          // Check Out
-          const checkIn = item.checkInTime || now;
-          const diffMs = now - checkIn;
+    if (isCheckingIn) {
+      updatedShiftData = {
+        status: 'Online',
+        checkInTime: now
+      };
+    } else {
+      const checkIn = staff.checkInTime ? new Date(staff.checkInTime).getTime() : Date.now();
+      const diffMs = Date.now() - checkIn;
 
-          // For demo realistic timing, if it is less than 5 seconds, let's pretend it was an 8-hour shift!
-          // Else calculate actual hours for real checking.
-          let sessionHours = diffMs / 3600000; // actual hours
-          if (diffMs < 10000) {
-            sessionHours = 8; // default mock shift for demonstration
-          }
+      // Realistic timings mock: under 10 seconds counts as an 8-hour demonstration shift
+      let sessionHours = diffMs / 3600000;
+      if (diffMs < 10000) {
+        sessionHours = 8;
+      }
 
-          const roundedSession = Math.round(sessionHours * 10) / 10;
-          return {
-            ...item,
-            status: 'Offline',
-            todayHours: Math.round((item.todayHours + roundedSession) * 10) / 10,
-            monthlyHours: Math.round((item.monthlyHours + roundedSession) * 10) / 10,
-            checkInTime: null
-          };
-        }
-      })
-    );
+      const roundedSession = Math.round(sessionHours * 10) / 10;
+      updatedShiftData = {
+        status: 'Offline',
+        todayHours: Math.round((staff.todayHours + roundedSession) * 10) / 10,
+        monthlyHours: Math.round((staff.monthlyHours + roundedSession) * 10) / 10,
+        checkInTime: null
+      };
+    }
+
+    try {
+      const res = await fetch(`${STAFF_API}/${staffId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedShiftData)
+      });
+      if (!res.ok) throw new Error('Shift toggle failed');
+      const data = await res.json();
+
+      setStaffList(prevList =>
+        prevList.map(item =>
+          item.id === staffId ? { ...data, id: data._id || data.id } : item
+        )
+      );
+    } catch {
+      // Local fallback
+      setStaffList(prevList =>
+        prevList.map(item =>
+          item.id === staffId ? { ...item, ...updatedShiftData } : item
+        )
+      );
+    }
   };
 
   // Reset Today's hours (e.g. for next day simulation)
-  const handleResetDailyHours = (staffId) => {
-    setStaffList(prevList =>
-      prevList.map(staff =>
-        staff.id === staffId ? { ...staff, todayHours: 0 } : staff
-      )
-    );
+  const handleResetDailyHours = async (staffId) => {
+    try {
+      const res = await fetch(`${STAFF_API}/${staffId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ todayHours: 0 })
+      });
+      if (!res.ok) throw new Error('Reset failed');
+      const data = await res.json();
+
+      setStaffList(prevList =>
+        prevList.map(staff =>
+          staff.id === staffId ? { ...data, id: data._id || data.id } : staff
+        )
+      );
+    } catch {
+      setStaffList(prevList =>
+        prevList.map(staff =>
+          staff.id === staffId ? { ...staff, todayHours: 0 } : staff
+        )
+      );
+    }
 
     if (window.Swal) {
       window.Swal.fire({
@@ -187,12 +257,11 @@ export default function StaffDashboard() {
   };
 
   // Add new staff member
-  const handleAddStaff = (e) => {
+  const handleAddStaff = async (e) => {
     e.preventDefault();
     if (!newName.trim()) return;
 
-    const newStaff = {
-      id: 'staff-' + Date.now(),
+    const payload = {
       name: newName,
       role: newRole,
       status: 'Offline',
@@ -201,7 +270,25 @@ export default function StaffDashboard() {
       checkInTime: null
     };
 
-    setStaffList([...staffList, newStaff]);
+    try {
+      const res = await fetch(STAFF_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error('Add failed');
+      const saved = await res.json();
+
+      setStaffList(prev => [...prev, { ...saved, id: saved._id || saved.id }]);
+    } catch {
+      // Local fallback
+      const mockStaff = {
+        id: 'staff_' + Date.now(),
+        ...payload
+      };
+      setStaffList(prev => [...prev, mockStaff]);
+    }
+
     setNewName('');
     setNewRole('Nurse');
     setInitialHours('120');
@@ -218,10 +305,21 @@ export default function StaffDashboard() {
   };
 
   // Delete staff member
-  const handleDeleteStaff = (staffId) => {
+  const handleDeleteStaff = async (staffId) => {
+    const performDelete = async () => {
+      try {
+        const res = await fetch(`${STAFF_API}/${staffId}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Delete failed');
+
+        setStaffList(prev => prev.filter(s => s.id !== staffId));
+      } catch {
+        setStaffList(prev => prev.filter(s => s.id !== staffId));
+      }
+    };
+
     if (!window.Swal) {
       if (window.confirm("Are you sure you want to remove this staff member?")) {
-        setStaffList(staffList.filter(s => s.id !== staffId));
+        performDelete();
       }
       return;
     }
@@ -236,7 +334,7 @@ export default function StaffDashboard() {
       confirmButtonText: 'Yes, remove staff!'
     }).then((result) => {
       if (result.isConfirmed) {
-        setStaffList(prev => prev.filter(s => s.id !== staffId));
+        performDelete();
         window.Swal.fire({
           icon: 'success',
           title: 'Removed!',
@@ -415,7 +513,7 @@ export default function StaffDashboard() {
                       <button
                         onClick={() => handleResetDailyHours(staff.id)}
                         className="lang-toggle-btn"
-                        style={{ padding: '0.45rem 0.85rem', borderRadius: '8px', fontSize: '0.8rem', whiteSpace: 'nowrap' }}
+                        style={{ padding: '0.45rem 0.85rem', borderRadius: '8px', color: 'blue', fontSize: '0.8rem', whiteSpace: 'nowrap' }}
                       >
                         Reset Daily
                       </button>

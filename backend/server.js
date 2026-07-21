@@ -7,6 +7,7 @@ import path from 'path';
 import patientRoutes from './routes/patientRoutes.js'; // <-- Import our new routes
 import authRoutes from './routes/authRoutes.js'; // <-- Import auth routes
 import appointmentRoutes from './routes/appointmentRoutes.js'; // <-- Import appointment routes
+import staffRoutes from './routes/staffRoutes.js'; // <-- Import staff routes
 
 // 1. Copy Logo Utility to Frontend Public folder on start
 try {
@@ -58,6 +59,7 @@ mongoose.connect(mongoURI, { serverSelectionTimeoutMS: 5000 })
 app.use('/api/patients', patientRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/appointments', appointmentRoutes);
+app.use('/api/staff', staffRoutes);
 
 // 5. Basic fallback route
 app.get('/', (req, res) => {
