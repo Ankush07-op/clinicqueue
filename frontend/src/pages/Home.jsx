@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +9,9 @@ export default function Home() {
   const navigate = useNavigate();
 
   const isHindi = language === 'hi';
+
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
 
   const doctors = [
     { 
@@ -46,11 +50,87 @@ export default function Home() {
   ];
 
   const services = [
-    { id: 1, title: t('service_1_title'), icon: '🩺', desc: t('service_1_desc') },
-    { id: 2, title: t('service_2_title'), icon: '❤️', desc: t('service_2_desc') },
-    { id: 3, title: t('service_3_title'), icon: '🚑', desc: t('service_3_desc') },
-    { id: 4, title: t('service_4_title'), icon: '🧪', desc: t('service_4_desc') }
+    { 
+      id: 'general', 
+      title: isHindi ? 'सामान्य चिकित्सा (General Medicine)' : 'General Medicine & Routine Care', 
+      icon: '🩺', 
+      desc: isHindi ? 'बुनियादी स्वास्थ्य जांच, नियमित बीमारी और निवारक परामर्श' : 'Comprehensive health evaluations, fever treatment, and preventative care.',
+      doctor: 'Dr. Sharma',
+      badge: 'Available Today',
+      color: '#0ea5e9'
+    },
+    { 
+      id: 'cardiology', 
+      title: isHindi ? 'हृदय रोग (Cardiology)' : 'Cardiology & Heart Care', 
+      icon: '❤️', 
+      desc: isHindi ? 'उन्नत हृदय स्वास्थ्य की देखभाल, बीपी व ईसीजी जांच' : 'Advanced heart health monitoring, ECG screenings, and cardiac consultations.',
+      doctor: 'Dr. Patel',
+      badge: 'Specialist',
+      color: '#ef4444'
+    },
+    { 
+      id: 'urgent', 
+      title: isHindi ? 'आपातकालीन देखभाल (Urgent Care)' : 'Urgent & Emergency Care', 
+      icon: '🚑', 
+      desc: isHindi ? 'गैर-जानलेवा बीमारियों और चोटों का त्वरित प्राथमिक इलाज' : 'Immediate walk-in priority care for acute illnesses and symptoms.',
+      doctor: 'Dr. Singh',
+      badge: '24/7 Priority',
+      color: '#f59e0b'
+    },
+    { 
+      id: 'diabetology', 
+      title: isHindi ? 'मधुमेह एवं एंडोक्राइनोलॉजी' : 'Diabetology & Endocrinology', 
+      icon: '🍬', 
+      desc: isHindi ? 'रक्त शर्करा (HbA1c), थायराइड और हार्मोनल संतुलन उपचार' : 'Blood sugar management, HbA1c tracking, and hormonal health.',
+      doctor: 'Dr. Sharma',
+      badge: 'Specialist',
+      color: '#8b5cf6'
+    },
+    { 
+      id: 'orthopedic', 
+      title: isHindi ? 'हड्डी एवं जोड़ रोग (Orthopedics)' : 'Orthopedics & Joint Care', 
+      icon: '🦴', 
+      desc: isHindi ? 'हड्डियों, जोड़ों का दर्द, फ्रैक्चर और आर्थराइटिस इलाज' : 'Joint pain remedies, arthritis, bone fractures, and spine care.',
+      doctor: 'Dr. Sharma',
+      badge: 'Specialist',
+      color: '#10b981'
+    },
+    { 
+      id: 'dental', 
+      title: isHindi ? 'दंत चिकित्सा (Dentistry)' : 'Dentistry & Oral Hygiene', 
+      icon: '🦷', 
+      desc: isHindi ? 'दांतों की सफाई, फिलिंग और मौखिक स्वच्छता देखभाल' : 'Teeth cleanup, orthodontic care, fillings, and preventative hygiene.',
+      doctor: 'Dr. Sharma',
+      badge: 'Clinic Care',
+      color: '#06b6d4'
+    },
+    { 
+      id: 'pathology', 
+      title: isHindi ? 'पैथोलॉजी एवं लैब जांच' : 'Diagnostic & Pathology Labs', 
+      icon: '🧪', 
+      desc: isHindi ? 'रक्त जांच, सीबीसी, लिवर-किडनी प्रोफाइल त्वरित परिणाम' : 'On-site blood work, CBC, lipid profiles, and digital lab diagnostics.',
+      doctor: 'Lab Desk',
+      badge: 'Diagnostics',
+      color: '#6366f1'
+    }
   ];
+
+  // Auto-play sliding timer
+  useEffect(() => {
+    if (isPaused) return;
+    const interval = setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % services.length);
+    }, 3500);
+    return () => clearInterval(interval);
+  }, [isPaused, services.length]);
+
+  const prevSlide = () => {
+    setActiveSlide((prev) => (prev === 0 ? services.length - 1 : prev - 1));
+  };
+
+  const nextSlide = () => {
+    setActiveSlide((prev) => (prev + 1) % services.length);
+  };
 
   const packages = [
     {
@@ -61,7 +141,7 @@ export default function Home() {
       includes: isHindi 
         ? ['पूर्ण रक्त गणना (CBC)', 'रक्त शर्करा (Fasting)', 'मूत्र जांच (Routine)', 'किडनी फंक्शन (Serum Creatinine)']
         : ['Complete Blood Count (CBC)', 'Fasting Blood Sugar', 'Urinalysis (Routine)', 'Kidney Function (Creatinine)'],
-      color: 'var(--primary)'
+      color: '#0ea5e9'
     },
     {
       id: 'smart',
@@ -71,7 +151,7 @@ export default function Home() {
       includes: isHindi 
         ? ['लिवर फंक्शन टेस्ट (LFT)', 'किडनी प्रोफाइल (KFT)', 'लिपिड प्रोफाइल (Cholesterol)', 'थायराइड प्रोफाइल (TSH)']
         : ['Liver Function Test (LFT)', 'Kidney Profile (KFT)', 'Lipid Profile (Cholesterol)', 'Thyroid Profile (TSH)'],
-      color: 'var(--secondary)'
+      color: '#8b5cf6'
     },
     {
       id: 'comprehensive',
@@ -83,15 +163,6 @@ export default function Home() {
         : ['Vitamin D & B12 Levels', 'HbA1c (Diabetes Tracker)', 'Cardiac Risk Markers', 'Electrolytes Profile'],
       color: '#10b981'
     }
-  ];
-
-  const specialties = [
-    { id: 'general', title: isHindi ? 'सामान्य चिकित्सा' : 'General Medicine', icon: '🩺', desc: isHindi ? 'दैनिक स्वास्थ्य समस्याओं के परामर्श' : 'Consultations for daily health issues' },
-    { id: 'cardiology', title: isHindi ? 'हृदय रोग' : 'Cardiology', icon: '❤️', desc: isHindi ? 'हृदय स्वास्थ्य की देखभाल' : 'Advanced heart health monitoring' },
-    { id: 'urgent', title: isHindi ? 'आपातकालीन देखभाल' : 'Urgent Care', icon: '🚑', desc: isHindi ? 'गैर-जानलेवा बीमारियों का उपचार' : 'Immediate support for acute issues' },
-    { id: 'diabetology', title: isHindi ? 'मधुमेह विशेषज्ञ' : 'Diabetology & Endo', icon: '🍬', desc: isHindi ? 'रक्त शर्करा और हार्मोनल प्रबंधन' : 'Blood sugar and hormone therapy' },
-    { id: 'orthopedic', title: isHindi ? 'हड्डी रोग' : 'Orthopedics', icon: '🦴', desc: isHindi ? 'हद्वियों और जोड़ों का इलाज' : 'Joint and bone condition remedies' },
-    { id: 'dental', title: isHindi ? 'दंत चिकित्सा' : 'Dentistry & Hygiene', icon: '🦷', desc: isHindi ? 'दांतों की सफाई और उपचार' : 'Teeth cleanup and orthodontic care' }
   ];
 
   const testimonials = [
@@ -145,7 +216,7 @@ export default function Home() {
 
   const handleQuickBook = (doctorParam) => {
     if (!user) {
-      navigate('/login');
+      navigate(`/login?redirectDoctor=${doctorParam}`);
     } else {
       navigate(`/patient-dashboard?doctor=${doctorParam}`);
     }
@@ -166,8 +237,8 @@ export default function Home() {
             <Link to={getHeroTarget()} className="hero-btn-primary">
               {getHeroLabel()} &rarr;
             </Link>
-            <a href="#packages-section" className="hero-btn-secondary">
-              {isHindi ? 'पैकेज देखें' : 'View Packages'}
+            <a href="#services-section" className="hero-btn-secondary">
+              {isHindi ? 'सेवाएं देखें' : 'Explore Services'}
             </a>
           </div>
         </div>
@@ -262,24 +333,136 @@ export default function Home() {
         </div>
       </div>
 
-      {/* 4. CLINIC SERVICES SUMMARY */}
-      <div className="services-section">
-        <h2 className="home-section-title">{t('home_services')}</h2>
+      {/* 4. 3-CARD CENTER FOCUS SLIDER WITH HIGHLIGHTED MIDDLE & BLURRED SIDES */}
+      <div className="services-section" id="services-section">
+        <h2 className="home-section-title">
+          {isHindi ? 'चिकित्सा सेवाएं एवं विशेषज्ञता' : 'Our Medical Specialties & Services'}
+        </h2>
         <p className="section-subtitle">
-          {isHindi ? 'हम हर स्तर पर गुणवत्तापूर्ण देखभाल प्रदान करते हैं' : 'We provide state-of-the-art diagnostic and clinical treatments.'}
+          {isHindi ? 'विशिष्ट बीमारियों और जांच के लिए ऑटो-स्लाइडिंग कतार बुकिंग' : 'Explore medical services with 3D center focus highlight and instant check-in.'}
         </p>
-        <div className="services-grid">
-          {services.map(service => (
-            <div key={service.id} className="service-card">
-              <div className="service-icon">{service.icon}</div>
-              <h3 className="service-title">{service.title}</h3>
-              <p className="service-desc">{service.desc}</p>
-            </div>
+
+        {/* 3-Card Showcase Wrapper */}
+        <div
+          className="focus-slider-wrapper"
+          onMouseEnter={() => setIsPaused(true)}
+          onMouseLeave={() => setIsPaused(false)}
+        >
+          {/* Arrow Left */}
+          <button
+            onClick={prevSlide}
+            className="carousel-side-arrow-btn left"
+            title="Previous Service"
+            aria-label="Previous Service"
+          >
+            ❮
+          </button>
+
+          {/* 3 Cards Row */}
+          <div className="focus-slider-cards-row">
+            {(() => {
+              const total = services.length;
+              const leftIdx = (activeSlide - 1 + total) % total;
+              const centerIdx = activeSlide;
+              const rightIdx = (activeSlide + 1) % total;
+
+              const visibleCards = [
+                { item: services[leftIdx], position: 'left' },
+                { item: services[centerIdx], position: 'center' },
+                { item: services[rightIdx], position: 'right' }
+              ];
+
+              return visibleCards.map(({ item, position }) => {
+                const isCenter = position === 'center';
+                return (
+                  <div
+                    key={item.id}
+                    className={`focus-card ${position}`}
+                    onClick={() => {
+                      if (position === 'left') prevSlide();
+                      if (position === 'right') nextSlide();
+                      if (position === 'center') handleQuickBook(item.id);
+                    }}
+                    style={{
+                      borderTop: isCenter ? `5px solid ${item.color}` : '3px solid #cbd5e1'
+                    }}
+                  >
+                    <div className="single-card-header">
+                      <span className="single-card-icon" style={{ fontSize: isCenter ? '2.75rem' : '2.1rem' }}>
+                        {item.icon}
+                      </span>
+                      <span
+                        className="single-card-badge"
+                        style={{
+                          backgroundColor: isCenter ? `${item.color}18` : '#f1f5f9',
+                          color: isCenter ? item.color : '#64748b'
+                        }}
+                      >
+                        {item.badge}
+                      </span>
+                    </div>
+
+                    <h3 className="single-card-title" style={{ fontSize: isCenter ? '1.35rem' : '1.1rem' }}>
+                      {item.title}
+                    </h3>
+                    <p className="single-card-desc" style={{ fontSize: isCenter ? '0.95rem' : '0.85rem' }}>
+                      {item.desc}
+                    </p>
+
+                    <div className="single-card-footer">
+                      <div className="single-card-doc-info" style={{ fontSize: isCenter ? '0.9rem' : '0.8rem' }}>
+                        <span>👨‍⚕️ {item.doctor}</span>
+                      </div>
+                      {isCenter ? (
+                        <button
+                          className="single-card-action-btn"
+                          style={{ backgroundColor: item.color }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleQuickBook(item.id);
+                          }}
+                        >
+                          Check In Now →
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: '700' }}>
+                          Click to Focus ➔
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              });
+            })()}
+          </div>
+
+          {/* Arrow Right */}
+          <button
+            onClick={nextSlide}
+            className="carousel-side-arrow-btn right"
+            title="Next Service"
+            aria-label="Next Service"
+          >
+            ❯
+          </button>
+        </div>
+
+        {/* Dot Indicators */}
+        <div className="carousel-dots-container" style={{ marginTop: '2rem' }}>
+          {services.map((svc, idx) => (
+            <button
+              key={svc.id}
+              onClick={() => setActiveSlide(idx)}
+              className={`carousel-dot ${idx === activeSlide ? 'active' : ''}`}
+              title={svc.title}
+              aria-label={`Go to ${svc.title}`}
+              style={{ backgroundColor: idx === activeSlide ? svc.color : '#cbd5e1' }}
+            />
           ))}
         </div>
       </div>
 
-      {/* 5. RECOMMENDED HEALTH PACKAGES (PROHEALTH CONCEPT) */}
+      {/* 5. RECOMMENDED HEALTH PACKAGES */}
       <div className="packages-container-section" id="packages-section">
         <h2 className="home-section-title">{isHindi ? 'अनुशंसित स्वास्थ्य पैकेज' : 'Recommended Health Packages'}</h2>
         <p className="section-subtitle">
@@ -314,10 +497,8 @@ export default function Home() {
                     backgroundColor: pkg.color,
                     boxShadow: `0 4px 12px ${pkg.color}25`
                   }}
-                  onMouseEnter={(e) => e.currentTarget.style.filter = 'brightness(0.9)'}
-                  onMouseLeave={(e) => e.currentTarget.style.filter = 'none'}
                 >
-                  {isHindi ? 'बुक जांच पैकेज' : 'Book Package Now'}
+                  {isHindi ? 'बुक जांच पैकेज' : 'Book Package Now →'}
                 </button>
               </div>
             </div>
@@ -325,26 +506,7 @@ export default function Home() {
         </div>
       </div>
 
-      {/* 6. SPECIALTY CLINICS SECTOR */}
-      <div className="specialties-container-section">
-        <h2 className="home-section-title">{isHindi ? 'विशेषज्ञ क्लीनिक' : 'Our Specialty Clinics'}</h2>
-        <p className="section-subtitle">
-          {isHindi ? 'विशिष्ट बीमारियों के लिए समर्पित विशेषज्ञता' : 'Dedicated support teams for focused organ care and checkups.'}
-        </p>
-
-        <div className="specialties-grid">
-          {specialties.map(spec => (
-            <div key={spec.id} className="specialty-card" onClick={() => handleQuickBook(spec.id)}>
-              <span className="specialty-emoji">{spec.icon}</span>
-              <h3>{spec.title}</h3>
-              <p>{spec.desc}</p>
-              <span className="arrow-link">&rarr;</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* 7. DOCTORS SCHEDULE SECTION WITH RATINGS & BADGES */}
+      {/* 6. DOCTORS SCHEDULE SECTION WITH RATINGS & BADGES */}
       <div className="doctors-section">
         <h2 className="home-section-title">{t('home_specialists')}</h2>
         <p className="section-subtitle">
@@ -385,7 +547,7 @@ export default function Home() {
         </div>
       </div>
 
-      {/* 8. TESTIMONIALS SECTION */}
+      {/* 7. TESTIMONIALS SECTION */}
       <div className="testimonials-section">
         <h2 className="home-section-title">{isHindi ? 'हमारे मरीजों के विचार' : 'What Our Patients Say'}</h2>
         <p className="section-subtitle">

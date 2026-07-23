@@ -1,8 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQueue } from '../context/QueueContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+
+import PatientSidebar from '../components/PatientSidebar';
+import PatientPrescriptionModal from '../components/PatientPrescriptionModal';
 
 const API_BASE = 'http://localhost:5000/api/appointments';
 
@@ -11,11 +14,13 @@ export default function PatientDashboard() {
   const { user } = useAuth();
   const { t } = useLanguage();
   const location = useLocation();
+  const formRef = useRef(null);
 
   // UI State
   const [showForm, setShowForm] = useState(false);
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [viewRxPatient, setViewRxPatient] = useState(null);
 
   // Form fields — editable so user can check-in for family members
   const [patientName, setPatientName] = useState('');
@@ -33,19 +38,33 @@ export default function PatientDashboard() {
       setPatientName(user.name || '');
       setPatientMobile(user.mobile || '');
       
-      if (docParam === 'patel') {
+      const lower = docParam.toLowerCase();
+      if (lower === 'patel' || lower === 'cardiology' || lower === 'cardio') {
         setDoctorType('Dr. Patel - Cardio');
-      } else if (docParam === 'urgent') {
+      } else if (lower === 'urgent' || lower === 'emergency') {
         setDoctorType('Urgent Care');
-      } else if (docParam === 'sharma' || docParam === 'general') {
+      } else if (lower === 'sharma' || lower === 'general' || lower === 'medicine') {
         setDoctorType('Dr. Sharma - General');
-      } else if (['lite', 'smart', 'comprehensive'].includes(docParam)) {
+      } else if (lower === 'diabetology' || lower === 'sugar') {
+        setDoctorType('Dr. Sharma - Diabetology');
+      } else if (lower === 'orthopedic' || lower === 'bone') {
+        setDoctorType('Dr. Sharma - Orthopedics');
+      } else if (lower === 'dental' || lower === 'dentistry') {
+        setDoctorType('Dr. Sharma - Dental Care');
+      } else if (lower === 'pathology' || lower === 'lab' || lower === 'diagnostics') {
+        setDoctorType('Diagnostic & Pathology Labs');
+      } else if (['lite', 'smart', 'comprehensive'].includes(lower)) {
         setDoctorType('Dr. Sharma - General');
-        setSymptoms(`Request for Health Package: ${docParam.toUpperCase()}`);
+        setSymptoms(`Request for Health Checkup Package: ${lower.toUpperCase()}`);
       } else {
         setDoctorType('Dr. Sharma - General');
       }
       setShowForm(true);
+
+      // Auto-scroll smooth to check-in form
+      setTimeout(() => {
+        formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
     }
   }, [location.search, user]);
 
@@ -165,8 +184,6 @@ export default function PatientDashboard() {
     }
   };
 
-
-
   // Get active queue item (after approval)
   const getActiveQueueItem = (appt) => {
     if (appt.status !== 'approved' || !appt.assignedToken) return null;
@@ -188,7 +205,9 @@ export default function PatientDashboard() {
   const hasActiveTickets = pendingAppts.length > 0 || activeApprovedAppts.length > 0;
 
   return (
-    <div className="page-container dashboard-container">
+    <div className="patient-layout-full">
+      <PatientSidebar />
+      <div className="patient-main-content-full">
       
       {/* Dashboard Greeting Header */}
       <div className="dashboard-header" style={{ marginBottom: '2rem' }}>
@@ -244,7 +263,7 @@ export default function PatientDashboard() {
         </div>
       ) : (
         /* CHECK-IN FORM (Displayed directly if no active tickets, or expanded) */
-        <div className="checkin-container" style={{ maxWidth: '600px', margin: '0 auto' }}>
+        <div ref={formRef} className="checkin-container" style={{ maxWidth: '600px', margin: '0 auto' }}>
           <div className="checkin-header">
             <h2 className="checkin-title">🏥 Register for Visit</h2>
             <p className="checkin-subtitle">Fill in the visit details to join the active queue.</p>
@@ -285,9 +304,13 @@ export default function PatientDashboard() {
                 value={doctorType}
                 onChange={(e) => setDoctorType(e.target.value)}
               >
-                <option value="Dr. Sharma - General">{t('type_general')}</option>
-                <option value="Dr. Patel - Cardio">{t('type_followup')}</option>
-                <option value="Urgent Care">{t('type_urgent')}</option>
+                <option value="Dr. Sharma - General">🩺 Dr. Sharma - General Medicine</option>
+                <option value="Dr. Patel - Cardio">❤️ Dr. Patel - Cardiology & Heart Care</option>
+                <option value="Urgent Care">🚑 Urgent & Emergency Care</option>
+                <option value="Dr. Sharma - Diabetology">🍬 Dr. Sharma - Diabetology & Endo</option>
+                <option value="Dr. Sharma - Orthopedics">🦴 Dr. Sharma - Orthopedics & Joints</option>
+                <option value="Dr. Sharma - Dental Care">🦷 Dr. Sharma - Dentistry & Hygiene</option>
+                <option value="Diagnostic & Pathology Labs">🧪 Diagnostic & Pathology Labs</option>
               </select>
             </div>
 
@@ -338,6 +361,15 @@ export default function PatientDashboard() {
       {loading && appointments.length === 0 && (
         <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '2rem' }}>Loading your appointments...</p>
       )}
+
+      {/* Digital Prescription Receipt Modal */}
+      {viewRxPatient && (
+        <PatientPrescriptionModal
+          patient={viewRxPatient}
+          onClose={() => setViewRxPatient(null)}
+        />
+      )}
+      </div>
     </div>
   );
 }

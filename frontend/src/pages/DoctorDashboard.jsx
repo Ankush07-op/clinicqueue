@@ -1,15 +1,29 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Navigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { useQueue } from '../context/QueueContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import PatientPrescriptionModal from '../components/PatientPrescriptionModal.jsx';
 
 const APPT_API = 'http://localhost:5000/api/appointments';
 
 export default function DoctorDashboard() {
-  const { patients, updatePatientStatus, getAverageWaitTime, getWaitTimeForPatient, fetchPatients, addPatient } = useQueue();
+  const { 
+    patients, updatePatientStatus, getAverageWaitTime, 
+    getWaitTimeForPatient, fetchPatients, addPatient, 
+    toggleEmergency, savePrescription 
+  } = useQueue();
   const { t } = useLanguage();
   const { user } = useAuth();
+
+  // State for prescription entry modal
+  const [selectedPrescriptionPatient, setSelectedPrescriptionPatient] = useState(null);
+  const [rxDiagnosis, setRxDiagnosis] = useState('');
+  const [rxMedName, setRxMedName] = useState('');
+  const [rxDosage, setRxDosage] = useState('');
+  const [rxFollowUp, setRxFollowUp] = useState('');
+  const [viewPrescriptionPatient, setViewPrescriptionPatient] = useState(null);
 
   // Persist privacy mode setting across navigation and page refreshes
   const [privacyMode, setPrivacyMode] = useState(() => {
@@ -205,7 +219,14 @@ export default function DoctorDashboard() {
     return '******' + phone.slice(-4);
   };
 
-  // Filter patients list based on dropdown selection
+  // Status priority for sorting (In Progress -> Waiting -> Completed at bottom)
+  const statusPriority = {
+    'In Progress': 1,
+    'Waiting': 2,
+    'Completed': 3
+  };
+
+  // Filter and sort patients list based on dropdown selection
   const getFilteredPatients = () => {
     switch (filter) {
       case 'In Progress':
@@ -220,7 +241,18 @@ export default function DoctorDashboard() {
           .sort((a, b) => getWaitTimeForPatient(a.id) - getWaitTimeForPatient(b.id));
       case 'All':
       default:
-        return patients;
+        return [...patients].sort((a, b) => {
+          const pA = statusPriority[a.status] || 99;
+          const pB = statusPriority[b.status] || 99;
+          if (pA !== pB) return pA - pB;
+
+          // If both are Waiting, Emergency tokens come first
+          if (a.status === 'Waiting' && b.status === 'Waiting') {
+            if (a.isEmergency && !b.isEmergency) return -1;
+            if (!a.isEmergency && b.isEmergency) return 1;
+          }
+          return (a.token || 0) - (b.token || 0);
+        });
     }
   };
 
@@ -542,30 +574,100 @@ export default function DoctorDashboard() {
                     </div>
                   </div>
 
-                  <div className="patient-actions">
+                  <div className="patient-actions" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
                     {patient.status === 'Waiting' && (
-                      <button onClick={() => handleUpdateStatus(patient.id, patient.token, 'In Progress')} className="btn-primary btn-action">
-                        🩺 {t('start visit') || 'Start Visit'}
-                      </button>
+                      <>
+                        <button
+                          onClick={() => toggleEmergency(patient.id)}
+                          style={{
+                            padding: '0.4rem 0.75rem',
+                            borderRadius: '8px',
+                            border: patient.isEmergency ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                            background: patient.isEmergency ? '#ef4444' : '#f8fafc',
+                            color: patient.isEmergency ? '#ffffff' : '#64748b',
+                            fontSize: '0.78rem',
+                            fontWeight: '800',
+                            cursor: 'pointer'
+                          }}
+                          title="Toggle Emergency Priority"
+                        >
+                          {patient.isEmergency ? '🚨 EMERGENCY' : '🚨 Priority'}
+                        </button>
+                        <button onClick={() => handleUpdateStatus(patient.id, patient.token, 'In Progress')} className="btn-primary btn-action">
+                          🩺 {t('start visit') || 'Start Visit'}
+                        </button>
+                      </>
                     )}
                     {patient.status === 'In Progress' && (
-                      <button onClick={() => handleUpdateStatus(patient.id, patient.token, 'Completed')} className="btn-primary btn-action btn-complete">
-                        ✅ {t('complete visit') || 'Complete'}
-                      </button>
+                      <>
+                        <button
+                          onClick={() => setSelectedPrescriptionPatient(patient)}
+                          style={{
+                            padding: '0.4rem 0.75rem',
+                            borderRadius: '8px',
+                            border: '1.5px solid var(--primary)',
+                            background: 'rgba(14, 165, 233, 0.1)',
+                            color: 'var(--primary-dark)',
+                            fontSize: '0.78rem',
+                            fontWeight: '800',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          📝 Prescription
+                        </button>
+                        <button onClick={() => handleUpdateStatus(patient.id, patient.token, 'Completed')} className="btn-primary btn-action btn-complete">
+                          ✅ {t('complete visit') || 'Complete'}
+                        </button>
+                      </>
                     )}
                     {patient.status === 'Completed' && (
-                      <span style={{
-                        color: 'var(--status-completed)',
-                        fontWeight: '700',
-                        fontSize: '0.85rem',
-                        textTransform: 'uppercase',
-                        padding: '0.35rem 0.75rem',
-                        backgroundColor: 'var(--status-completed-bg)',
-                        borderRadius: '20px',
-                        border: '1px solid var(--status-completed-border)'
-                      }}>
-                        Finished
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        {patient.prescription ? (
+                          <button
+                            onClick={() => setViewPrescriptionPatient(patient)}
+                            style={{
+                              padding: '0.35rem 0.75rem',
+                              borderRadius: '8px',
+                              border: '1.5px solid #10b981',
+                              background: 'rgba(16, 185, 129, 0.1)',
+                              color: '#10b981',
+                              fontSize: '0.78rem',
+                              fontWeight: '800',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            📋 View Rx
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => setSelectedPrescriptionPatient(patient)}
+                            style={{
+                              padding: '0.35rem 0.75rem',
+                              borderRadius: '8px',
+                              border: '1px solid #cbd5e1',
+                              background: '#f8fafc',
+                              color: '#64748b',
+                              fontSize: '0.78rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            + Add Rx
+                          </button>
+                        )}
+                        <span style={{
+                          color: 'var(--status-completed)',
+                          fontWeight: '700',
+                          fontSize: '0.8rem',
+                          textTransform: 'uppercase',
+                          padding: '0.25rem 0.6rem',
+                          backgroundColor: 'var(--status-completed-bg)',
+                          borderRadius: '20px',
+                          border: '1px solid var(--status-completed-border)'
+                        }}>
+                          Finished
+                        </span>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -575,6 +677,197 @@ export default function DoctorDashboard() {
         </div>
 
       </div>
+
+      {/* Prescription Entry Form Modal */}
+      {selectedPrescriptionPatient && createPortal(
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          width: '100vw',
+          height: '100vh',
+          background: 'rgba(15, 23, 42, 0.65)',
+          backdropFilter: 'blur(8px)',
+          WebkitBackdropFilter: 'blur(8px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 999999,
+          padding: '1.5rem',
+          animation: 'backdropFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+        }}>
+          <style>{`
+            @keyframes backdropFadeIn {
+              from { opacity: 0; }
+              to { opacity: 1; }
+            }
+            @keyframes modalPopIn {
+              from { opacity: 0; transform: scale(0.92) translateY(16px); }
+              to { opacity: 1; transform: scale(1) translateY(0); }
+            }
+          `}</style>
+
+          <div style={{
+            background: '#ffffff',
+            borderRadius: '24px',
+            padding: '2.25rem',
+            maxWidth: '540px',
+            width: '100%',
+            border: '1.5px solid var(--border-color)',
+            boxShadow: '0 25px 60px -15px rgba(15, 23, 42, 0.35)',
+            animation: 'modalPopIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.3px' }}>
+                📝 Add Prescription for {selectedPrescriptionPatient.name}
+              </h3>
+              <span style={{
+                background: 'rgba(14, 165, 233, 0.1)',
+                color: 'var(--primary-dark)',
+                fontWeight: '800',
+                fontSize: '0.8rem',
+                padding: '0.3rem 0.65rem',
+                borderRadius: '10px'
+              }}>
+                Token #{selectedPrescriptionPatient.token}
+              </span>
+            </div>
+            
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              savePrescription(selectedPrescriptionPatient.id, {
+                diagnosis: rxDiagnosis || 'Outpatient Consultation',
+                medications: rxMedName ? [{ name: rxMedName, dosage: rxDosage || 'As directed' }] : [],
+                followUpDate: rxFollowUp || ''
+              });
+              setSelectedPrescriptionPatient(null);
+              setRxDiagnosis('');
+              setRxMedName('');
+              setRxDosage('');
+              setRxFollowUp('');
+              if (window.Swal) {
+                window.Swal.fire({ icon: 'success', title: 'Prescription Saved!', confirmButtonColor: '#0284c7' });
+              }
+            }}>
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label className="form-label">Diagnosis / Clinical Notes</label>
+                <textarea
+                  className="input-field"
+                  rows={2}
+                  placeholder="e.g. Mild viral fever & fatigue"
+                  value={rxDiagnosis}
+                  onChange={(e) => setRxDiagnosis(e.target.value)}
+                  style={{ borderRadius: '12px' }}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '0.85rem', marginBottom: '1.25rem' }}>
+                <div>
+                  <label className="form-label">Medicine Name</label>
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="e.g. Paracetamol 650mg"
+                    value={rxMedName}
+                    onChange={(e) => setRxMedName(e.target.value)}
+                    style={{ borderRadius: '12px' }}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">Dosage & Frequency</label>
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="e.g. 1 tab after food (3 days)"
+                    value={rxDosage}
+                    onChange={(e) => setRxDosage(e.target.value)}
+                    style={{ borderRadius: '12px' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ marginBottom: '1.75rem' }}>
+                <label className="form-label">Follow-up Date (Optional)</label>
+                <input
+                  type="date"
+                  className="input-field"
+                  value={rxFollowUp}
+                  onChange={(e) => setRxFollowUp(e.target.value)}
+                  style={{ borderRadius: '12px' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.85rem', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPrescriptionPatient(null)}
+                  style={{
+                    padding: '0.75rem 1.5rem',
+                    borderRadius: '12px',
+                    border: '1.5px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#475569',
+                    fontWeight: '700',
+                    fontSize: '0.9rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.03)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#e2e8f0';
+                    e.currentTarget.style.borderColor = '#94a3b8';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#f8fafc';
+                    e.currentTarget.style.borderColor = '#cbd5e1';
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{
+                    padding: '0.75rem 1.75rem',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #0ea5e9, #0284c7)',
+                    color: '#ffffff',
+                    fontWeight: '800',
+                    fontSize: '0.9rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    boxShadow: '0 6px 20px rgba(14, 165, 233, 0.35)',
+                    transition: 'all 0.2s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(14, 165, 233, 0.45)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.boxShadow = '0 6px 20px rgba(14, 165, 233, 0.35)';
+                  }}
+                >
+                  💊 Save Prescription
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Prescription View Modal */}
+      {viewPrescriptionPatient && (
+        <PatientPrescriptionModal
+          patient={viewPrescriptionPatient}
+          onClose={() => setViewPrescriptionPatient(null)}
+        />
+      )}
     </div>
   );
 }

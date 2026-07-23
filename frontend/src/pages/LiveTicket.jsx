@@ -4,6 +4,8 @@ import { useQueue } from '../context/QueueContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
+import PatientSidebar from '../components/PatientSidebar';
+
 const API_BASE = 'http://localhost:5000/api/appointments';
 
 export default function LiveTicket() {
@@ -59,7 +61,9 @@ export default function LiveTicket() {
   const hasActiveTickets = pendingAppts.length > 0 || activeApprovedAppts.length > 0;
 
   return (
-    <div className="page-container dashboard-container">
+    <div className="patient-layout-full">
+      <PatientSidebar />
+      <div className="patient-main-content-full">
       
       {/* Dashboard Greeting Header */}
       <div className="dashboard-header" style={{ marginBottom: '2rem' }}>
@@ -235,6 +239,7 @@ export default function LiveTicket() {
       {loading && appointments.length === 0 && (
         <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '2rem' }}>Loading live ticket status...</p>
       )}
+      </div>
     </div>
   );
 }

@@ -242,22 +242,13 @@ export default function Navbar() {
 
         {user && (
           <div className={`navbar-links ${menuOpen ? 'open' : ''}`}>
-              {user.role === 'admin' ? (
+              {user.role === 'admin' && (
                 <>
                   <Link to="/doctor-dashboard" className="navbar-item" onClick={() => setMenuOpen(false)}>
                     🩺 {t('nav_doctor_dashboard')}
                   </Link>
                   <Link to="/staff-dashboard" className="navbar-item" onClick={() => setMenuOpen(false)}>
                     👥 {t('nav_staff_dashboard')}
-                  </Link>
-                  <Link to="/display" className="navbar-item" onClick={() => setMenuOpen(false)}>
-                    📺 {t('nav_display')}
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <Link to="/live-ticket" className="navbar-item" onClick={() => setMenuOpen(false)}>
-                    🎫 {t('patient_dashboard_title')}
                   </Link>
                   <Link to="/display" className="navbar-item" onClick={() => setMenuOpen(false)}>
                     📺 {t('nav_display')}

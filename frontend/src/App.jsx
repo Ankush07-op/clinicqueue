@@ -12,31 +12,110 @@ import PatientDashboard from './pages/PatientDashboard.jsx'; // <-- Import Patie
 import ProfileSettings from './pages/ProfileSettings.jsx'; // <-- Import Profile Settings
 import LiveTicket from './pages/LiveTicket.jsx'; // <-- Import Live Ticket
 
+import ContactSupport from './pages/ContactSupport.jsx';
+import Faq from './pages/Faq.jsx';
+import Feedback from './pages/Feedback.jsx';
+import Services from './pages/Services.jsx';
+import ClinicAiAssistant from './components/ClinicAiAssistant.jsx';
+
+import ProtectedRoute from './components/ProtectedRoute.jsx';
+
 function AppContent() {
   const location = useLocation();
-  // Hides the footer on staff/doctor management/display workspaces for clean UI space
-  const showFooter = !['/dashboard', '/doctor-dashboard', '/staff-dashboard', '/display', '/profile-settings', '/live-ticket'].includes(location.pathname);
+  
+  // Valid routes list for matching
+  const validRoutes = [
+    '/', '/check-in', '/dashboard', '/doctor-dashboard', '/staff-dashboard', 
+    '/display', '/login', '/patient-dashboard', '/profile-settings', '/live-ticket',
+    '/contact', '/faqs', '/feedback', '/ai-assistant', '/services'
+  ];
+
+  const isKnownRoute = validRoutes.includes(location.pathname);
+
+  // Hides footer on specific management/patient dashboards, OR if the route is unknown (to avoid orphaned footers)
+  const hideFooterRoutes = ['/dashboard', '/doctor-dashboard', '/staff-dashboard', '/display', '/profile-settings', '/live-ticket'];
+  const showFooter = isKnownRoute && !hideFooterRoutes.includes(location.pathname);
 
   return (
     <>
       <Navbar /> 
       
       <Routes>
-        {/* Change the root route to render the Home component */}
         <Route path="/" element={<Home />} />
-        
         <Route path="/check-in" element={<CheckIn />} />
-        <Route path="/dashboard" element={<Navigate to="/doctor-dashboard" replace />} />
-        <Route path="/doctor-dashboard" element={<DoctorDashboard />} />
-        <Route path="/staff-dashboard" element={<StaffDashboard />} />
-        <Route path="/display" element={<Display />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/patient-dashboard" element={<PatientDashboard />} />
-        <Route path="/profile-settings" element={<ProfileSettings />} />
+        <Route path="/display" element={<Display />} />
+        <Route path="/services" element={<Services />} />
+
+        {/* Protected Routes */}
+        <Route path="/dashboard" element={<Navigate to="/doctor-dashboard" replace />} />
+        <Route 
+          path="/doctor-dashboard" 
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <DoctorDashboard />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/staff-dashboard" 
+          element={
+            <ProtectedRoute allowedRoles={['staff', 'admin']}>
+              <StaffDashboard />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/patient-dashboard" 
+          element={
+            <ProtectedRoute>
+              <PatientDashboard />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/profile-settings" 
+          element={
+            <ProtectedRoute>
+              <ProfileSettings />
+            </ProtectedRoute>
+          } 
+        />
         <Route path="/live-ticket" element={<LiveTicket />} />
+        <Route 
+          path="/contact" 
+          element={
+            <ProtectedRoute>
+              <ContactSupport />
+            </ProtectedRoute>
+          } 
+        />
+        <Route path="/faqs" element={<Faq />} />
+        <Route 
+          path="/feedback" 
+          element={
+            <ProtectedRoute>
+              <Feedback />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/ai-assistant" 
+          element={
+            <ProtectedRoute>
+              <PatientDashboard />
+            </ProtectedRoute>
+          } 
+        />
+
+        {/* Catch-all Wildcard Route for invalid/misspelled URLs */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
 
       {showFooter && <Footer />}
+
+      {/* Global AI Health & Queue Assistant Chatbot Widget */}
+      <ClinicAiAssistant />
     </>
   );
 }

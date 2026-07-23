@@ -85,7 +85,6 @@ export function QueueProvider({ children }) {
       if (!response.ok) throw new Error('Failed to update status');
       const updatedPatient = await response.json();
 
-      // Update the patient in our React state
       const updatedList = patients.map((p) => 
         (p.id === id ? { ...updatedPatient, id: updatedPatient._id } : p)
       );
@@ -103,6 +102,40 @@ export function QueueProvider({ children }) {
     }
   };
 
+  // Emergency Queue Override Toggle
+  const toggleEmergency = (id) => {
+    const updatedList = patients.map((p) => {
+      if (p.id === id) {
+        return { ...p, isEmergency: !p.isEmergency };
+      }
+      return p;
+    });
+
+    // Re-sort: Emergency patients come first among Waiting patients
+    const sortedList = [...updatedList].sort((a, b) => {
+      if (a.status === 'Waiting' && b.status === 'Waiting') {
+        if (a.isEmergency && !b.isEmergency) return -1;
+        if (!a.isEmergency && b.isEmergency) return 1;
+      }
+      return 0;
+    });
+
+    setPatients(sortedList);
+    localStorage.setItem('clinic_queue_fallback', JSON.stringify(sortedList));
+  };
+
+  // Save Prescription Summary
+  const savePrescription = (id, prescriptionData) => {
+    const updatedList = patients.map((p) => {
+      if (p.id === id) {
+        return { ...p, prescription: prescriptionData };
+      }
+      return p;
+    });
+    setPatients(updatedList);
+    localStorage.setItem('clinic_queue_fallback', JSON.stringify(updatedList));
+  };
+
   // 4. WAIT TIME UTILITIES
   const getAverageTime = (type) => {
     if (type === 'General') return 10;      // 10 minutes for General Physicians
@@ -114,16 +147,21 @@ export function QueueProvider({ children }) {
   const getWaitTimeForPatient = (patientId) => {
     const patient = patients.find(p => p.id === patientId);
     if (!patient || patient.status !== 'Waiting') return 0;
+    if (patient.isEmergency) return 0; // Emergency tokens have 0 min wait time
 
     // Filter patients of the same visit type who are currently waiting
     const sameTypeWaiting = patients.filter(
       p => p.status === 'Waiting' && p.encounterType === patient.encounterType
     );
 
-    // Sort by check-in time (oldest check-in first)
-    const sorted = sameTypeWaiting.sort((a, b) => new Date(a.checkInTime) - new Date(b.checkInTime));
+    // Sort: Emergency first, then by check-in time
+    const sorted = sameTypeWaiting.sort((a, b) => {
+      if (a.isEmergency && !b.isEmergency) return -1;
+      if (!a.isEmergency && b.isEmergency) return 1;
+      return new Date(a.checkInTime) - new Date(b.checkInTime);
+    });
 
-    // Find the position index of our current patient
+    // Find position index
     const indexAhead = sorted.findIndex(p => p.id === patientId);
     if (indexAhead === -1) return 0;
 
@@ -145,6 +183,8 @@ export function QueueProvider({ children }) {
       addPatient, 
       updatePatientStatus, 
       fetchPatients,
+      toggleEmergency,
+      savePrescription,
       getWaitTimeForPatient,
       getAverageWaitTime
     }}>

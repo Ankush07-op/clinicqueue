@@ -1,12 +1,28 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function Login() {
-  const { loginUser, registerUser } = useAuth();
+  const { user, loginUser, registerUser } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const params = new URLSearchParams(location.search);
+  const redirectDoctor = params.get('redirectDoctor');
+
+  // If user is already logged in, redirect to their portal
+  if (user) {
+    if (user.role === 'admin') {
+      return <Navigate to="/doctor-dashboard" replace />;
+    } else if (user.role === 'staff') {
+      return <Navigate to="/staff-dashboard" replace />;
+    } else {
+      const target = redirectDoctor ? `/patient-dashboard?doctor=${redirectDoctor}` : '/patient-dashboard';
+      return <Navigate to={target} replace />;
+    }
+  }
 
   // Mode & Form state
   const [isRegister, setIsRegister] = useState(false);
@@ -122,7 +138,8 @@ export default function Login() {
           if (res.user.role === 'admin') {
             navigate('/doctor-dashboard');
           } else {
-            navigate('/patient-dashboard');
+            const target = redirectDoctor ? `/patient-dashboard?doctor=${redirectDoctor}` : '/patient-dashboard';
+            navigate(target);
           }
         }
       }
