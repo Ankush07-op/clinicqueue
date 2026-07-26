@@ -5,6 +5,7 @@ import { useQueue } from '../context/QueueContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import PatientPrescriptionModal from '../components/PatientPrescriptionModal.jsx';
+import { playChime } from '../utils/chime';
 
 const APPT_API = 'http://localhost:5000/api/appointments';
 
@@ -31,6 +32,41 @@ export default function DoctorDashboard() {
     return saved !== null ? JSON.parse(saved) : true; // Defaults to Privacy ON
   });
   const [filter, setFilter] = useState('All');
+  const [activeTab, setActiveTab] = useState('queue'); // 'queue' or 'analytics'
+
+  // Doctor Status Management
+  const [doctorStatuses, setDoctorStatuses] = useState(() => {
+    const saved = localStorage.getItem('clinic_doctor_statuses');
+    return saved ? JSON.parse(saved) : {
+      'Dr. Sharma - General': 'Active',
+      'Dr. Patel - Cardio': 'Active',
+      'Urgent Care': 'Active'
+    };
+  });
+  const [selectedDoctorForStatus, setSelectedDoctorForStatus] = useState('Dr. Sharma - General');
+
+  const handleStatusChange = (doctor, newStatus) => {
+    const updated = { ...doctorStatuses, [doctor]: newStatus };
+    setDoctorStatuses(updated);
+    localStorage.setItem('clinic_doctor_statuses', JSON.stringify(updated));
+    
+    // Also save custom event to notify other open tabs immediately
+    window.dispatchEvent(new Event('storage'));
+
+    if (window.Swal) {
+      const Toast = window.Swal.mixin({
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2000,
+        timerProgressBar: true
+      });
+      Toast.fire({
+        icon: 'success',
+        title: `${doctor} status set to ${newStatus}`
+      });
+    }
+  };
 
   // Appointment requests state
   const [pendingAppointments, setPendingAppointments] = useState([]);
@@ -79,6 +115,7 @@ export default function DoctorDashboard() {
 
   const handleUpdateStatus = (patientId, patientToken, nextStatus) => {
     updatePatientStatus(patientId, nextStatus);
+    playChime('success');
 
     if (window.Swal) {
       const Toast = window.Swal.mixin({
@@ -116,6 +153,7 @@ export default function DoctorDashboard() {
       localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
 
       fetchPatients();
+      playChime('success');
 
       if (window.Swal) {
         window.Swal.fire({
@@ -144,6 +182,7 @@ export default function DoctorDashboard() {
       const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
       const updatedShared = shared.map(a => a._id === apptId ? { ...a, status: 'approved', assignedToken } : a);
       localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
+      playChime('success');
 
       if (window.Swal) {
         window.Swal.fire({
@@ -261,51 +300,165 @@ export default function DoctorDashboard() {
   return (
     <div className="page-container dashboard-container">
 
-      {/* Header with Privacy Toggle */}
-      <div className="dashboard-header">
-        <h1 className="dashboard-title">🩺 {t('nav_doctor_dashboard') || 'Doctor Dashboard'}</h1>
+      {/* Header with Privacy Toggle and Doctor Status Config */}
+      <div className="dashboard-header" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'stretch', marginBottom: '2rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+          <h1 className="dashboard-title" style={{ margin: 0 }}>🩺 {t('nav_doctor_dashboard') || 'Doctor Dashboard'}</h1>
 
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <button
+              onClick={() => {
+                const nextMode = !privacyMode;
+                setPrivacyMode(nextMode);
+                if (window.Swal) {
+                  const Toast = window.Swal.mixin({
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 2000,
+                    timerProgressBar: true
+                  });
+                  Toast.fire({
+                    icon: 'info',
+                    title: nextMode ? 'Privacy Mode Activated' : 'Privacy Mode Deactivated'
+                  });
+                }
+              }}
+              className="privacy-btn"
+              style={{ 
+                backgroundColor: privacyMode ? '#10b981' : '#ef4444',
+                color: '#ffffff',
+                padding: '0.5rem 1.1rem',
+                borderRadius: '12px',
+                border: 'none',
+                fontWeight: '700',
+                fontSize: '0.85rem',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
+                transition: 'all 0.2s ease'
+              }}
+            >
+              {privacyMode ? '🔒 ' + (t('privacy_on') || 'Privacy Mode: ON') : '🔓 ' + (t('privacy_off') || 'Privacy Mode: OFF')}
+            </button>
+          </div>
+        </div>
+
+        {/* Doctor Status Configuration Panel */}
+        <div style={{
+          padding: '1.25rem',
+          background: 'rgba(15, 23, 42, 0.03)',
+          border: '1.5px solid var(--border-color)',
+          borderRadius: '16px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '1rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <span style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--text-primary)' }}>Set Availability Status:</span>
+            <select
+              className="input-field"
+              style={{ width: '220px', padding: '0.4rem 0.75rem', fontSize: '0.85rem', margin: 0, borderRadius: '8px' }}
+              value={selectedDoctorForStatus}
+              onChange={(e) => setSelectedDoctorForStatus(e.target.value)}
+            >
+              <option value="Dr. Sharma - General">Dr. Sharma - General</option>
+              <option value="Dr. Patel - Cardio">Dr. Patel - Cardio</option>
+              <option value="Urgent Care">Urgent Care</option>
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            {['Active', 'On Break', 'Offline'].map((status) => {
+              const currentStatus = doctorStatuses[selectedDoctorForStatus] || 'Active';
+              const isActive = currentStatus === status;
+              let bg = '#e2e8f0';
+              let fg = 'var(--text-secondary)';
+              if (isActive) {
+                if (status === 'Active') { bg = '#10b981'; fg = '#ffffff'; }
+                else if (status === 'On Break') { bg = '#f59e0b'; fg = '#ffffff'; }
+                else { bg = '#ef4444'; fg = '#ffffff'; }
+              }
+
+              return (
+                <button
+                  key={status}
+                  onClick={() => handleStatusChange(selectedDoctorForStatus, status)}
+                  style={{
+                    padding: '0.4rem 0.9rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    fontWeight: '700',
+                    fontSize: '0.8rem',
+                    cursor: 'pointer',
+                    background: bg,
+                    color: fg,
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  {status === 'Active' ? '🟢 Active' : status === 'On Break' ? '🟡 On Break' : '🔴 Offline'}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Tab Navigation Menu */}
+      <div style={{
+        display: 'flex',
+        gap: '0.5rem',
+        borderBottom: '2px solid var(--border-color)',
+        marginBottom: '2rem',
+        paddingBottom: '0rem'
+      }}>
         <button
-          onClick={() => {
-            const nextMode = !privacyMode;
-            setPrivacyMode(nextMode);
-            if (window.Swal) {
-              const Toast = window.Swal.mixin({
-                toast: true,
-                position: 'top-end',
-                showConfirmButton: false,
-                timer: 2000,
-                timerProgressBar: true
-              });
-              Toast.fire({
-                icon: 'info',
-                title: nextMode ? 'Privacy Mode Activated' : 'Privacy Mode Deactivated'
-              });
-            }
-          }}
-          className="privacy-btn"
-          style={{ 
-            backgroundColor: privacyMode ? '#10b981' : '#ef4444',
-            color: '#ffffff',
-            padding: '0.5rem 1.1rem',
-            borderRadius: '12px',
+          onClick={() => setActiveTab('queue')}
+          style={{
+            padding: '0.85rem 1.5rem',
+            background: 'transparent',
             border: 'none',
-            fontWeight: '700',
-            fontSize: '0.85rem',
+            borderBottom: activeTab === 'queue' ? '3px solid var(--primary)' : '3px solid transparent',
+            color: activeTab === 'queue' ? 'var(--primary-dark)' : 'var(--text-secondary)',
+            fontWeight: '800',
+            fontSize: '0.92rem',
             cursor: 'pointer',
-            display: 'inline-flex',
+            transition: 'all 0.15s ease',
+            display: 'flex',
             alignItems: 'center',
-            gap: '0.4rem',
-            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-            transition: 'all 0.2s ease'
+            gap: '0.5rem'
           }}
         >
-          {privacyMode ? '🔒 ' + (t('privacy_on') || 'Privacy Mode: ON') : '🔓 ' + (t('privacy_off') || 'Privacy Mode: OFF')}
+          📋 Queue Management
+        </button>
+
+        <button
+          onClick={() => setActiveTab('analytics')}
+          style={{
+            padding: '0.85rem 1.5rem',
+            background: 'transparent',
+            border: 'none',
+            borderBottom: activeTab === 'analytics' ? '3px solid var(--primary)' : '3px solid transparent',
+            color: activeTab === 'analytics' ? 'var(--primary-dark)' : 'var(--text-secondary)',
+            fontWeight: '800',
+            fontSize: '0.92rem',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem'
+          }}
+        >
+          📊 Analytics & Charts
         </button>
       </div>
 
       {/* ======= PENDING APPOINTMENT REQUESTS SECTION ======= */}
-      {pendingAppointments.length > 0 && (
+      {activeTab === 'queue' && pendingAppointments.length > 0 && (
         <div style={{
           marginBottom: '2.5rem',
           padding: '1.5rem',
@@ -444,7 +597,8 @@ export default function DoctorDashboard() {
       )}
 
       {/* RESPONSIVE GRID WRAPPER */}
-      <div className="grid-layout">
+      {activeTab === 'queue' && (
+        <div className="grid-layout">
 
         {/* LEFT SIDEBAR: Metrics */}
         <div className="metrics-sidebar">
@@ -677,6 +831,191 @@ export default function DoctorDashboard() {
         </div>
 
       </div>
+      )}
+
+      {/* ======= ANALYTICS & INSIGHTS VIEW ======= */}
+      {activeTab === 'analytics' && (
+        <div style={{ animation: 'fadeIn 0.3s ease' }}>
+          {/* Stats Cards */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: '1.25rem',
+            marginBottom: '2rem'
+          }}>
+            <div style={{
+              padding: '1.5rem',
+              borderRadius: '20px',
+              background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+              color: '#ffffff',
+              boxShadow: '0 10px 25px -5px rgba(2, 132, 199, 0.3)'
+            }}>
+              <span style={{ fontSize: '1.75rem' }}>👥</span>
+              <h3 style={{ margin: '0.5rem 0 0.25rem', fontSize: '0.85rem', fontWeight: '800', opacity: 0.9, textTransform: 'uppercase' }}>Total Patients</h3>
+              <p style={{ margin: 0, fontSize: '2rem', fontWeight: '900' }}>{patients.length}</p>
+            </div>
+
+            <div style={{
+              padding: '1.5rem',
+              borderRadius: '20px',
+              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+              color: '#ffffff',
+              boxShadow: '0 10px 25px -5px rgba(5, 150, 105, 0.3)'
+            }}>
+              <span style={{ fontSize: '1.75rem' }}>✅</span>
+              <h3 style={{ margin: '0.5rem 0 0.25rem', fontSize: '0.85rem', fontWeight: '800', opacity: 0.9, textTransform: 'uppercase' }}>Completed</h3>
+              <p style={{ margin: 0, fontSize: '2rem', fontWeight: '900' }}>{completedPatients.length}</p>
+            </div>
+
+            <div style={{
+              padding: '1.5rem',
+              borderRadius: '20px',
+              background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+              color: '#ffffff',
+              boxShadow: '0 10px 25px -5px rgba(79, 70, 229, 0.3)'
+            }}>
+              <span style={{ fontSize: '1.75rem' }}>⚡</span>
+              <h3 style={{ margin: '0.5rem 0 0.25rem', fontSize: '0.85rem', fontWeight: '800', opacity: 0.9, textTransform: 'uppercase' }}>Avg Wait Time</h3>
+              <p style={{ margin: 0, fontSize: '2rem', fontWeight: '900' }}>{getAverageWaitTime()} mins</p>
+            </div>
+
+            <div style={{
+              padding: '1.5rem',
+              borderRadius: '20px',
+              background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+              color: '#ffffff',
+              boxShadow: '0 10px 25px -5px rgba(217, 119, 6, 0.3)'
+            }}>
+              <span style={{ fontSize: '1.75rem' }}>🚨</span>
+              <h3 style={{ margin: '0.5rem 0 0.25rem', fontSize: '0.85rem', fontWeight: '800', opacity: 0.9, textTransform: 'uppercase' }}>Active in Queue</h3>
+              <p style={{ margin: 0, fontSize: '2rem', fontWeight: '900' }}>{waitingPatients.length + inProgressPatients.length}</p>
+            </div>
+          </div>
+
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+            gap: '2rem',
+            marginBottom: '2rem'
+          }}>
+            {/* Specialty Split bar chart */}
+            <div className="card" style={{ padding: '2rem', borderRadius: '24px' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: '800', marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
+                🏥 Specialty Load Split
+              </h3>
+              
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                {Object.entries(
+                  patients.reduce((acc, p) => {
+                    acc[p.encounterType] = (acc[p.encounterType] || 0) + 1;
+                    return acc;
+                  }, {})
+                ).map(([specialty, count]) => {
+                  const percentage = Math.round((count / (patients.length || 1)) * 100);
+                  let color = 'linear-gradient(90deg, #0ea5e9, #38bdf8)';
+                  if (specialty.includes('Cardio')) color = 'linear-gradient(90deg, #ef4444, #f87171)';
+                  else if (specialty.includes('Urgent')) color = 'linear-gradient(90deg, #f59e0b, #fbbf24)';
+                  else if (specialty.includes('Dental')) color = 'linear-gradient(90deg, #10b981, #34d399)';
+
+                  return (
+                    <div key={specialty}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', fontWeight: '700', marginBottom: '0.35rem' }}>
+                        <span style={{ color: 'var(--text-primary)' }}>{specialty}</span>
+                        <span style={{ color: 'var(--text-secondary)' }}>{count} patients ({percentage}%)</span>
+                      </div>
+                      <div style={{ height: '12px', background: 'rgba(15, 23, 42, 0.05)', borderRadius: '10px', overflow: 'hidden' }}>
+                        <div style={{ width: `${percentage}%`, height: '100%', background: color, borderRadius: '10px', transition: 'width 0.5s ease-out' }}></div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {patients.length === 0 && (
+                  <p style={{ color: 'var(--text-secondary)', textAlign: 'center', margin: '2rem 0' }}>No patient data logged today.</p>
+                )}
+              </div>
+            </div>
+
+            {/* Peak Hours distribution */}
+            <div className="card" style={{ padding: '2rem', borderRadius: '24px' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: '800', marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
+                🕐 Peak Check-In Hours
+              </h3>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                {[
+                  { slot: 'Morning (09:00 AM - 12:00 PM)', count: patients.filter(p => {
+                    const hr = new Date(p.checkInTime).getHours();
+                    return hr >= 9 && hr < 12;
+                  }).length },
+                  { slot: 'Afternoon (12:00 PM - 03:00 PM)', count: patients.filter(p => {
+                    const hr = new Date(p.checkInTime).getHours();
+                    return hr >= 12 && hr < 15;
+                  }).length },
+                  { slot: 'Evening (03:00 PM - 07:00 PM)', count: patients.filter(p => {
+                    const hr = new Date(p.checkInTime).getHours();
+                    return hr >= 15 && hr < 19;
+                  }).length }
+                ].map(({ slot, count }) => {
+                  const maxCount = Math.max(...[patients.length]) || 1;
+                  const ratio = Math.round((count / maxCount) * 100);
+
+                  return (
+                    <div key={slot} style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                      <span style={{ fontSize: '0.82rem', fontWeight: '700', color: 'var(--text-secondary)', width: '160px', flexShrink: 0 }}>
+                        {slot}
+                      </span>
+                      <div style={{ flex: 1, height: '10px', background: 'rgba(15, 23, 42, 0.04)', borderRadius: '10px', overflow: 'hidden' }}>
+                        <div style={{ width: `${ratio}%`, height: '100%', background: 'linear-gradient(90deg, #6366f1, #818cf8)', borderRadius: '10px' }}></div>
+                      </div>
+                      <span style={{ fontSize: '0.85rem', fontWeight: '800', color: 'var(--text-primary)', width: '30px', textAlign: 'right' }}>
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Doctor status list */}
+          <div className="card" style={{ padding: '2rem', borderRadius: '24px', marginBottom: '2rem' }}>
+            <h3 style={{ fontSize: '1.1rem', fontWeight: '800', marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
+              🩺 Active Specialists Status
+            </h3>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem' }}>
+              {Object.entries(doctorStatuses).map(([doctor, status]) => (
+                <div key={doctor} style={{
+                  padding: '1.25rem',
+                  borderRadius: '16px',
+                  border: '1.5px solid var(--border-color)',
+                  background: 'rgba(255, 255, 255, 0.8)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center'
+                }}>
+                  <div>
+                    <h4 style={{ margin: 0, fontWeight: '800', fontSize: '0.95rem', color: 'var(--text-primary)' }}>{doctor}</h4>
+                    <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                      Role: Consultant Specialist
+                    </p>
+                  </div>
+                  <span style={{
+                    padding: '0.35rem 0.75rem',
+                    borderRadius: '20px',
+                    fontSize: '0.78rem',
+                    fontWeight: '800',
+                    background: status === 'Active' ? 'rgba(16, 185, 129, 0.1)' : status === 'On Break' ? 'rgba(245, 158, 11, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                    color: status === 'Active' ? '#10b981' : status === 'On Break' ? '#d97706' : '#ef4444'
+                  }}>
+                    {status === 'Active' ? '🟢 Active' : status === 'On Break' ? '☕ Break' : '🔴 Offline'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Prescription Entry Form Modal */}
       {selectedPrescriptionPatient && createPortal(

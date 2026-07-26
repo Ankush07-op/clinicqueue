@@ -166,16 +166,64 @@ export default function Login() {
   };
 
   return (
-    <div className="page-container checkin-container" style={{ maxWidth: '480px', marginTop: '3.5rem' }}>
-
-      <div className="checkin-header" style={{ marginBottom: '2rem', textAlign: 'center' }}>
-        <h2 className="checkin-title">
-          {isRegister ? t('btn_register') : t('btn_login')}
+    <div className="page-container" style={{ maxWidth: '1000px', marginTop: '3.5rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '2.5rem', padding: '1rem' }}>
+      
+      {/* Left Column: Visual Medical Welcome Display Panel */}
+      <div style={{
+        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+        borderRadius: '24px',
+        padding: '2.5rem',
+        color: '#ffffff',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        boxShadow: '0 20px 40px rgba(15, 23, 42, 0.15)',
+        border: '1px solid rgba(255, 255, 255, 0.05)',
+        minHeight: '400px'
+      }}>
+        <span style={{ fontSize: '3rem', marginBottom: '1.25rem' }}>🏥</span>
+        <h2 style={{ fontSize: '2rem', fontWeight: '900', marginBottom: '1rem', letterSpacing: '-0.5px' }}>
+          {t('login_left_title')}
         </h2>
-        <p className="checkin-subtitle">
-          {isRegister ? 'Create an account to join the queue' : 'Enter credentials to access your dashboard'}
+        <p style={{ fontSize: '1rem', lineHeight: '1.6', color: '#94a3b8', marginBottom: '2rem' }}>
+          {t('login_left_desc')}
         </p>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+            <span style={{ fontSize: '1.5rem' }}>⚡</span>
+            <div>
+              <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '800' }}>{t('login_left_f1_title')}</h4>
+              <p style={{ margin: 0, fontSize: '0.82rem', color: '#94a3b8' }}>{t('login_left_f1_desc')}</p>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+            <span style={{ fontSize: '1.5rem' }}>🔊</span>
+            <div>
+              <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '800' }}>{t('login_left_f2_title')}</h4>
+              <p style={{ margin: 0, fontSize: '0.82rem', color: '#94a3b8' }}>{t('login_left_f2_desc')}</p>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+            <span style={{ fontSize: '1.5rem' }}>📄</span>
+            <div>
+              <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '800' }}>{t('login_left_f3_title')}</h4>
+              <p style={{ margin: 0, fontSize: '0.82rem', color: '#94a3b8' }}>{t('login_left_f3_desc')}</p>
+            </div>
+          </div>
+        </div>
       </div>
+
+      {/* Right Column: Glassmorphic Form Card */}
+      <div className="checkin-container" style={{ margin: 0, padding: '2.5rem', width: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        <div className="checkin-header" style={{ marginBottom: '2rem', textAlign: 'center' }}>
+          <h2 className="checkin-title">
+            {isRegister ? t('btn_register') : t('btn_login')}
+          </h2>
+          <p className="checkin-subtitle">
+            {isRegister ? t('register_subtitle') : t('login_subtitle')}
+          </p>
+        </div>
 
       {error && (
         <div style={{
@@ -377,7 +425,7 @@ export default function Login() {
               onMouseEnter={(e) => e.currentTarget.style.color = '#0284c7'}
               onMouseLeave={(e) => e.currentTarget.style.color = 'var(--primary-dark)'}
             >
-              Forgot Password?
+              {t('forgot_password')}
             </button>
           </div>
         )}
@@ -464,6 +512,7 @@ export default function Login() {
         </div>
 
       </form>
+      </div>
     </div>
   );
 }

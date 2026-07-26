@@ -21,6 +21,7 @@ export default function ClinicAiAssistant() {
   ]);
   const [isTyping, setIsTyping] = useState(false);
   const chatEndRef = useRef(null);
+  const chatbotRef = useRef(null);
 
   // Auto-open chatbot drawer if user navigates to /ai-assistant
   useEffect(() => {
@@ -28,6 +29,22 @@ export default function ClinicAiAssistant() {
       setIsOpen(true);
     }
   }, [location.pathname]);
+
+  // Click outside area to close chatbot
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (
+        isOpen &&
+        chatbotRef.current &&
+        !chatbotRef.current.contains(e.target) &&
+        !e.target.closest('button[aria-label="Toggle AI Assistant"]')
+      ) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isOpen]);
 
   const quickPrompts = isHindi
     ? [
@@ -151,23 +168,26 @@ export default function ClinicAiAssistant() {
 
       {/* Chatbot Window Drawer */}
       {isOpen && (
-        <div style={{
-          position: 'fixed',
-          bottom: '90px',
-          right: '24px',
-          width: '360px',
-          maxHeight: '520px',
-          height: '80vh',
-          background: '#ffffff',
-          borderRadius: '20px',
-          border: '1.5px solid var(--border-color)',
-          boxShadow: '0 16px 40px rgba(15, 23, 42, 0.15)',
-          zIndex: 9999,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          animation: 'fadeInUp 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
-        }}>
+        <div 
+          ref={chatbotRef}
+          style={{
+            position: 'fixed',
+            bottom: '90px',
+            right: '24px',
+            width: '360px',
+            maxHeight: '520px',
+            height: '80vh',
+            background: '#ffffff',
+            borderRadius: '20px',
+            border: '1.5px solid var(--border-color)',
+            boxShadow: '0 16px 40px rgba(15, 23, 42, 0.15)',
+            zIndex: 9999,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            animation: 'fadeInUp 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
+          }}
+        >
           {/* Header */}
           <div style={{
             background: 'linear-gradient(135deg, #0f172a, #1e293b)',

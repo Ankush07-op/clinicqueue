@@ -1,12 +1,16 @@
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
+import { useQueue } from '../context/QueueContext';
+import { playChime } from '../utils/chime';
 
 export default function Footer() {
   const { language, t } = useLanguage();
+  const { patients } = useQueue();
   const isHindi = language === 'hi';
 
   const handleSubscribe = (e) => {
     e.preventDefault();
+    playChime('success');
     if (window.Swal) {
       window.Swal.fire({
         icon: 'success',
@@ -15,6 +19,31 @@ export default function Footer() {
         confirmButtonColor: '#0284c7'
       });
     }
+  };
+
+  const getClinicStatus = () => {
+    const now = new Date();
+    const day = now.getDay(); 
+    const hr = now.getHours();
+    
+    if (day === 0) {
+      return {
+        open: false,
+        text: isHindi ? '🔴 बंद (रविवार अवकाश)' : '🔴 Closed Now (Sunday holiday)'
+      };
+    }
+    
+    if (hr >= 9 && hr < 19) {
+      return {
+        open: true,
+        text: isHindi ? '🟢 खुला है (शाम 7:00 बजे तक)' : '🟢 Open Now (Closes at 7:00 PM)'
+      };
+    }
+    
+    return {
+      open: false,
+      text: isHindi ? '🔴 बंद है (सुबह 9:00 बजे खुलेगा)' : '🔴 Closed Now (Opens at 9:00 AM)'
+    };
   };
 
   return (
@@ -28,6 +57,27 @@ export default function Footer() {
             {isHindi 
               ? 'प्रतीक्षा समय को कम करने और नैदानिक ​​दक्षता को अधिकतम करने के लिए अभिनव डिजिटल कतार स्वास्थ्य प्रबंधन।' 
               : 'Pioneering digital queue healthcare management to minimize waiting times and maximize clinical efficiency.'}
+          </p>
+
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            padding: '0.4rem 0.75rem',
+            borderRadius: '20px',
+            background: 'rgba(255, 255, 255, 0.05)',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            fontSize: '0.8rem',
+            fontWeight: '800',
+            color: '#ffffff',
+            marginBottom: '0.75rem',
+            alignSelf: 'flex-start'
+          }}>
+            {getClinicStatus().text}
+          </div>
+
+          <p style={{ margin: '0 0 1.25rem 0', fontSize: '0.82rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            📊 <strong>{isHindi ? 'सक्रिय कतार:' : 'Active Queue Load:'}</strong> {patients.filter(p => p.status === 'Waiting' || p.status === 'In Progress').length} {isHindi ? 'मरीज प्रतीक्षा में' : 'Patients waiting'}
           </p>
           <div className="footer-emergency-badge">
             <span className="alert-emoji">🚨</span> 
@@ -78,7 +128,16 @@ export default function Footer() {
         <div className="footer-section newsletter-info">
           <h4>{isHindi ? 'हमसे संपर्क करें' : 'Contact & Newsletter'}</h4>
           <p className="footer-contact-item">
-            📍 <strong>{t('footer_address')}:</strong> {t('footer_address_val')}
+            📍 <strong>{t('footer_address')}:</strong>{' '}
+            <a 
+              href="https://www.google.com/maps/dir/?api=1&destination=647b%2Fb_019a%2C+Gudamba+Thaana+Rd%2C+Jankipuram+Garden%2C+Jankipuram%2C+Lucknow%2C+Uttar+Pradesh+226021" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              style={{ color: '#0ea5e9', textDecoration: 'underline', fontWeight: '600' }}
+              title="Get Directions on Google Maps"
+            >
+              {t('footer_address_val')}
+            </a>
           </p>
           <p className="footer-contact-item" style={{ marginTop: '0.5rem' }}>
             🕒 <strong>{t('footer_hours')}:</strong> {t('footer_hours_val')}

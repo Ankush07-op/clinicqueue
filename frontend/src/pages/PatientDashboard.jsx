@@ -6,8 +6,98 @@ import { useLanguage } from '../context/LanguageContext';
 
 import PatientSidebar from '../components/PatientSidebar';
 import PatientPrescriptionModal from '../components/PatientPrescriptionModal';
+import { playChime } from '../utils/chime';
 
 const API_BASE = 'http://localhost:5000/api/appointments';
+
+const SpecialtyIconPreview = ({ type }) => {
+  const { language } = useLanguage();
+  const isHindi = language === 'hi';
+
+  const containerStyle = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.75rem',
+    marginTop: '0.75rem',
+    padding: '0.75rem 1rem',
+    background: 'rgba(2, 132, 199, 0.04)',
+    border: '1.5px dashed rgba(2, 132, 199, 0.15)',
+    borderRadius: '12px',
+    color: 'var(--primary-dark)',
+    fontWeight: '700',
+    fontSize: '0.88rem'
+  };
+
+  if (type.includes('Cardio')) {
+    return (
+      <div style={containerStyle}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#ef4444', animation: 'pulse 1.2s infinite' }}>
+          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+        </svg>
+        <span>{isHindi ? 'हृदय रोग क्लिनिक (दिल की धड़कन और नाड़ी की लाइव निगरानी सक्रिय)' : 'Cardiology Clinic (Heart Beat & Pulse Monitoring active)'}</span>
+      </div>
+    );
+  }
+
+  if (type.includes('Urgent')) {
+    return (
+      <div style={containerStyle}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#f59e0b', animation: 'bounce 1s infinite' }}>
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <line x1="12" y1="8" x2="12" y2="16" />
+          <line x1="8" y1="12" x2="16" y2="12" />
+        </svg>
+        <span>{isHindi ? 'आपातकालीन और ट्राइएज यूनिट (त्वरित चेक-इन सक्षम)' : 'Emergency & Triage Unit (Priority check-in enabled)'}</span>
+      </div>
+    );
+  }
+
+  if (type.includes('Dental')) {
+    return (
+      <div style={containerStyle}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#10b981' }}>
+          <path d="M7 12c0 2.2 1.8 4 4 4h2c2.2 0 4-1.8 4-4V5c0-1.1-.9-2-2-2h-6c-1.1 0-2 .9-2 2v7z" />
+          <path d="M7 8h10M11 3v13M13 3v13" />
+        </svg>
+        <span>{isHindi ? 'दंत चिकित्सा और स्वच्छता विभाग (स्वच्छ एवं रोगाणुहीन)' : 'Dental Surgery & Hygiene Dept (Clean & sterile)'}</span>
+      </div>
+    );
+  }
+
+  if (type.includes('Ortho')) {
+    return (
+      <div style={containerStyle}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#6366f1' }}>
+          <rect x="8" y="2" width="8" height="20" rx="4" />
+          <line x1="12" y1="6" x2="12" y2="18" />
+          <line x1="8" y1="12" x2="16" y2="12" />
+        </svg>
+        <span>{isHindi ? 'अस्थि रोग और जोड़ क्लिनिक (हड्डी रोग संबंधी सेवाएं)' : 'Orthopedics & Joint Clinic'}</span>
+      </div>
+    );
+  }
+
+  if (type.includes('Lab') || type.includes('Pathology')) {
+    return (
+      <div style={containerStyle}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#06b6d4' }}>
+          <path d="M6 3h12M12 3v15M9 21h6" />
+          <path d="M8 8a4 4 0 0 0 8 0" />
+        </svg>
+        <span>{isHindi ? 'डायग्नोस्टिक पैथोलॉजी लैब (त्वरित रिपोर्ट उपलब्ध)' : 'Diagnostic Pathology Labs (Rapid reports)'}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div style={containerStyle}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#0284c7' }}>
+        <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+      </svg>
+      <span>{isHindi ? 'सामान्य चिकित्सा क्लिनिक (नियमित स्वास्थ्य परामर्श)' : 'General Practice Clinic (Routine health consultation)'}</span>
+    </div>
+  );
+};
 
 export default function PatientDashboard() {
   const { patients, getWaitTimeForPatient } = useQueue();
@@ -77,6 +167,26 @@ export default function PatientDashboard() {
     setShowForm(true);
   };
 
+  // Doctor Status Management
+  const [doctorStatuses, setDoctorStatuses] = useState(() => {
+    return JSON.parse(localStorage.getItem('clinic_doctor_statuses') || '{}');
+  });
+
+  useEffect(() => {
+    const handleStorageChange = () => {
+      setDoctorStatuses(JSON.parse(localStorage.getItem('clinic_doctor_statuses') || '{}'));
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
+  const getDoctorStatus = (dept) => {
+    let docKey = 'Dr. Sharma - General';
+    if (dept === 'Dr. Patel - Cardio' || dept === 'Cardiology') docKey = 'Dr. Patel - Cardio';
+    else if (dept === 'Urgent Care') docKey = 'Urgent Care';
+    return doctorStatuses[docKey] || 'Active';
+  };
+
   // Fetch user's appointments
   const fetchAppointments = useCallback(async () => {
     if (!user) return;
@@ -139,12 +249,13 @@ export default function PatientDashboard() {
       localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
 
       setShowForm(false);
+      playChime('success');
 
       if (window.Swal) {
         window.Swal.fire({
           icon: 'success',
-          title: 'Request Submitted!',
-          text: 'Your check-in request has been sent to the clinic admin for approval.',
+          title: language === 'hi' ? 'अनुरोध सबमिट किया गया!' : 'Request Submitted!',
+          text: language === 'hi' ? 'आपका चेक-इन अनुरोध स्वीकृति के लिए क्लीनिक एडमिन को भेज दिया गया है।' : 'Your check-in request has been sent to the clinic admin for approval.',
           confirmButtonColor: '#0284c7'
         });
       }
@@ -170,12 +281,13 @@ export default function PatientDashboard() {
       localStorage.setItem('clinic_shared_appointments', JSON.stringify(updatedShared));
 
       setShowForm(false);
+      playChime('success');
 
       if (window.Swal) {
         window.Swal.fire({
           icon: 'success',
-          title: 'Request Submitted (Offline)',
-          text: 'Your check-in request has been saved locally. It will sync when the server is online.',
+          title: language === 'hi' ? 'अनुरोध सबमिट किया गया (ऑफ़लाइन)!' : 'Request Submitted (Offline)',
+          text: language === 'hi' ? 'आपका चेक-इन अनुरोध स्थानीय रूप से सहेज लिया गया है। सर्वर ऑनलाइन होने पर सिंक हो जाएगा।' : 'Your check-in request has been saved locally. It will sync when the server is online.',
           confirmButtonColor: '#0284c7'
         });
       }
@@ -193,8 +305,8 @@ export default function PatientDashboard() {
   if (!user) {
     return (
       <div className="page-container" style={{ textAlign: 'center', padding: '3rem' }}>
-        <h2>⚠️ Access Denied</h2>
-        <p>Please login to access your patient dashboard.</p>
+        <h2>{language === 'hi' ? '⚠️ पहुंच अस्वीकृत' : '⚠️ Access Denied'}</h2>
+        <p>{language === 'hi' ? 'कृपया मरीज डैशबोर्ड तक पहुँचने के लिए लॉगिन करें।' : 'Please login to access your patient dashboard.'}</p>
       </div>
     );
   }
@@ -212,8 +324,8 @@ export default function PatientDashboard() {
       {/* Dashboard Greeting Header */}
       <div className="dashboard-header" style={{ marginBottom: '2rem' }}>
         <div>
-          <h1 className="dashboard-title">👋 Hello, {user.name}!</h1>
-          <p className="checkin-subtitle">Welcome to your personal patient portal.</p>
+          <h1 className="dashboard-title">👋 {t('dashboard_greeting')}, {user.name}!</h1>
+          <p className="checkin-subtitle">{t('dashboard_welcome')}</p>
         </div>
       </div>
 
@@ -255,18 +367,18 @@ export default function PatientDashboard() {
             </svg>
           </div>
           <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.25rem', fontWeight: '800', color: 'var(--text-primary)' }}>
-            Check for another visit
+            {t('dashboard_card_title')}
           </h3>
           <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
-            Request an appointment by filling a quick check-in form. You can also check-in on behalf of a family member.
+            {t('dashboard_card_desc')}
           </p>
         </div>
       ) : (
         /* CHECK-IN FORM (Displayed directly if no active tickets, or expanded) */
         <div ref={formRef} className="checkin-container" style={{ maxWidth: '600px', margin: '0 auto' }}>
           <div className="checkin-header">
-            <h2 className="checkin-title">🏥 Register for Visit</h2>
-            <p className="checkin-subtitle">Fill in the visit details to join the active queue.</p>
+            <h2 className="checkin-title">🏥 {t('checkin_title')}</h2>
+            <p className="checkin-subtitle">{t('checkin_subtitle')}</p>
           </div>
 
           <form onSubmit={handleSubmit} className="checkin-form">
@@ -275,13 +387,15 @@ export default function PatientDashboard() {
               <input
                 type="text"
                 className="input-field"
-                placeholder="Enter patient's full name"
+                placeholder={t('placeholder_name')}
                 value={patientName}
                 onChange={(e) => setPatientName(e.target.value)}
                 required
               />
               <p style={{ margin: '0.25rem 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                💡 You can change the name to check-in for a family member.
+                {language === 'hi' 
+                  ? '💡 आप परिवार के सदस्य के लिए चेक-इन करने के लिए नाम बदल सकते हैं।' 
+                  : '💡 You can change the name to check-in for a family member.'}
               </p>
             </div>
 
@@ -290,7 +404,7 @@ export default function PatientDashboard() {
               <input
                 type="tel"
                 className="input-field"
-                placeholder="Enter patient's mobile number"
+                placeholder={t('placeholder_phone')}
                 value={patientMobile}
                 onChange={(e) => setPatientMobile(e.target.value)}
                 required
@@ -304,19 +418,38 @@ export default function PatientDashboard() {
                 value={doctorType}
                 onChange={(e) => setDoctorType(e.target.value)}
               >
-                <option value="Dr. Sharma - General">🩺 Dr. Sharma - General Medicine</option>
-                <option value="Dr. Patel - Cardio">❤️ Dr. Patel - Cardiology & Heart Care</option>
-                <option value="Urgent Care">🚑 Urgent & Emergency Care</option>
-                <option value="Dr. Sharma - Diabetology">🍬 Dr. Sharma - Diabetology & Endo</option>
-                <option value="Dr. Sharma - Orthopedics">🦴 Dr. Sharma - Orthopedics & Joints</option>
-                <option value="Dr. Sharma - Dental Care">🦷 Dr. Sharma - Dentistry & Hygiene</option>
-                <option value="Diagnostic & Pathology Labs">🧪 Diagnostic & Pathology Labs</option>
+                <option value="Dr. Sharma - General">🩺 {t('type_general')}</option>
+                <option value="Dr. Patel - Cardio">❤️ {t('type_followup')}</option>
+                <option value="Urgent Care">🚑 {t('type_urgent')}</option>
+                <option value="Dr. Sharma - Diabetology">🍬 {language === 'hi' ? 'डॉ. शर्मा - मधुमेह रोग' : 'Dr. Sharma - Diabetology & Endo'}</option>
+                <option value="Dr. Sharma - Orthopedics">🦴 {language === 'hi' ? 'डॉ. शर्मा - अस्थि रोग' : 'Dr. Sharma - Orthopedics & Joints'}</option>
+                <option value="Dr. Sharma - Dental Care">🦷 {language === 'hi' ? 'डॉ. शर्मा - दंत चिकित्सा' : 'Dr. Sharma - Dentistry & Hygiene'}</option>
+                <option value="Diagnostic & Pathology Labs">🧪 {language === 'hi' ? 'प्रयोगशाला और निदान' : 'Diagnostic & Pathology Labs'}</option>
               </select>
+              <SpecialtyIconPreview type={doctorType} />
+
+              {/* Status Warning Notice */}
+              {getDoctorStatus(doctorType) !== 'Active' && (
+                <div style={{
+                  marginTop: '0.5rem',
+                  padding: '0.65rem 0.85rem',
+                  borderRadius: '8px',
+                  fontSize: '0.8rem',
+                  fontWeight: '700',
+                  background: getDoctorStatus(doctorType) === 'On Break' ? 'rgba(245, 158, 11, 0.08)' : 'rgba(239, 68, 68, 0.08)',
+                  border: getDoctorStatus(doctorType) === 'On Break' ? '1px solid rgba(245, 158, 11, 0.2)' : '1px solid rgba(239, 68, 68, 0.2)',
+                  color: getDoctorStatus(doctorType) === 'On Break' ? '#b45309' : '#b91c1c'
+                }}>
+                  {getDoctorStatus(doctorType) === 'On Break' 
+                    ? (language === 'hi' ? '☕ नोट: डॉक्टर अभी ब्रेक पर हैं। प्रतीक्षा समय सामान्य से अधिक हो सकता है।' : '☕ Note: This doctor is currently on break. Wait times may be longer than usual.') 
+                    : (language === 'hi' ? '🚪 नोट: डॉक्टर अभी ऑफ़लाइन हैं। परामर्श रोक दिए गए हैं।' : '🚪 Note: This doctor is currently offline. Consultations are paused.')}
+                </div>
+              )}
             </div>
 
             <div>
               <label className="form-label">
-                {t('label_complaint')} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '400' }}>(Optional)</span>
+                {t('label_complaint')} <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '400' }}>({language === 'hi' ? 'वैकल्पिक' : 'Optional'})</span>
               </label>
               <textarea
                 className="input-field textarea-field"
@@ -346,20 +479,34 @@ export default function PatientDashboard() {
                   onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--text-secondary)'}
                   onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-color)'}
                 >
-                  Cancel
+                  {language === 'hi' ? 'रद्द करें' : 'Cancel'}
                 </button>
               )}
               <button type="submit" disabled={submitting} className="btn-primary" style={{ flex: 2 }}>
-                {submitting ? 'Submitting...' : '🏥 Check In Now'}
+                {submitting 
+                  ? (language === 'hi' ? 'सबमिट किया जा रहा है...' : 'Submitting...') 
+                  : (language === 'hi' ? '🏥 अभी चेक-इन करें' : '🏥 Check In Now')}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Loading state */}
+      {/* Loading state: Skeleton Cards */}
       {loading && appointments.length === 0 && (
-        <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '2rem' }}>Loading your appointments...</p>
+        <div style={{ maxWidth: '600px', margin: '2rem auto' }}>
+          <div className="skeleton-card">
+            <div className="skeleton-box skeleton-title" style={{ width: '40%' }}></div>
+            <div className="skeleton-box skeleton-text" style={{ width: '80%' }}></div>
+            <div className="skeleton-box skeleton-text" style={{ width: '90%' }}></div>
+            <div className="skeleton-box skeleton-text" style={{ width: '60%' }}></div>
+          </div>
+          <div className="skeleton-card">
+            <div className="skeleton-box skeleton-title" style={{ width: '30%' }}></div>
+            <div className="skeleton-box skeleton-text" style={{ width: '85%' }}></div>
+            <div className="skeleton-box skeleton-text" style={{ width: '70%' }}></div>
+          </div>
+        </div>
       )}
 
       {/* Digital Prescription Receipt Modal */}

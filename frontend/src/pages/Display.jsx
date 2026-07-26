@@ -6,7 +6,25 @@ export default function Display() {
   const { patients, getWaitTimeForPatient } = useQueue();
   const { t, language } = useLanguage();
   const [audioEnabled, setAudioEnabled] = useState(true);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const previousServingIdsRef = useRef([]);
+  const speechQueueRef = useRef([]);
+  const isSpeakingRef = useRef(false);
+
+  // Doctor availability status listener
+  const [doctorStatuses, setDoctorStatuses] = useState(() => {
+    return JSON.parse(localStorage.getItem('clinic_doctor_statuses') || '{}');
+  });
+
+  useEffect(() => {
+    const handleStorageChange = () => {
+      setDoctorStatuses(JSON.parse(localStorage.getItem('clinic_doctor_statuses') || '{}'));
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
+  const inactiveDoctors = Object.entries(doctorStatuses).filter(([doc, status]) => status !== 'Active');
 
   const servingNow = patients.filter((p) => p.status === 'In Progress');
   const upNext = patients.filter((p) => p.status === 'Waiting');
@@ -21,23 +39,90 @@ export default function Display() {
     return new Date(isoString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
-  // Text-to-Speech Voice Announcement
+  const mapDoctorForDepartment = (dept) => {
+    if (dept === 'Cardiology') return 'Dr. Patel - Cardio';
+    if (dept === 'Urgent Care') return 'Urgent Care';
+    return 'Dr. Sharma - General';
+  };
+
+  // Process Speech Announcement Queue Sequentially
+  const processSpeechQueue = () => {
+    if (isSpeakingRef.current || speechQueueRef.current.length === 0) return;
+
+    isSpeakingRef.current = true;
+    setIsSpeaking(true);
+    const nextPatient = speechQueueRef.current.shift();
+
+    // Check if patient's doctor is on break or offline
+    const doctorName = mapDoctorForDepartment(nextPatient.encounterType);
+    const currentDocStatus = doctorStatuses[doctorName] || 'Active';
+    if (currentDocStatus === 'On Break' || currentDocStatus === 'Offline') {
+      console.warn(`📢 Speech Announcement skipped: ${doctorName} is currently ${currentDocStatus}.`);
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      // Immediately try to process next item in queue
+      setTimeout(processSpeechQueue, 100);
+      return;
+    }
+
+    if (!audioEnabled || !('speechSynthesis' in window)) {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      setTimeout(processSpeechQueue, 100);
+      return;
+    }
+
+    // Cancel any stray speaking just in case, but keep lock
+    window.speechSynthesis.cancel();
+
+    const cleanName = nextPatient.name || 'Patient';
+    const dept = nextPatient.encounterType || 'Consultation';
+
+    // 1. English Utterance
+    const englishText = `Attention please. Token number ${nextPatient.token}, patient ${cleanName}, please proceed to the room for ${dept}.`;
+    const englishUtterance = new SpeechSynthesisUtterance(englishText);
+    englishUtterance.rate = 0.95;
+    englishUtterance.pitch = 1.0;
+    englishUtterance.lang = 'en-US';
+
+    // 2. Hindi Utterance
+    const hindiText = `कृपया ध्यान दें। टोकन नंबर ${nextPatient.token}, मरीज ${cleanName}, ${dept} परामर्श कक्ष में आएं।`;
+    const hindiUtterance = new SpeechSynthesisUtterance(hindiText);
+    hindiUtterance.rate = 0.9;
+    hindiUtterance.pitch = 1.0;
+    hindiUtterance.lang = 'hi-IN';
+
+    // Chain Hindi after English finishes
+    englishUtterance.onend = () => {
+      window.speechSynthesis.speak(hindiUtterance);
+    };
+
+    // When Hindi finishes, release lock and schedule next announcement
+    hindiUtterance.onend = () => {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      setTimeout(processSpeechQueue, 1000); // 1s brief pause between announcements
+    };
+
+    // Error safety triggers to prevent locking the queue
+    englishUtterance.onerror = () => {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      setTimeout(processSpeechQueue, 200);
+    };
+    hindiUtterance.onerror = () => {
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+      setTimeout(processSpeechQueue, 200);
+    };
+
+    window.speechSynthesis.speak(englishUtterance);
+  };
+
   const announceToken = (patient) => {
-    if (!audioEnabled || !('speechSynthesis' in window)) return;
-
-    window.speechSynthesis.cancel(); // Stop ongoing speech
-
-    const isHindi = language === 'hi';
-    const text = isHindi
-      ? `कृपया ध्यान दें। टोकन नंबर ${patient.token}, मरीज ${patient.name}, डॉक्टर के कमरे में आएं।`
-      : `Attention please. Token number ${patient.token}, patient ${patient.name}, please proceed to the doctor consultation room.`;
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 0.9; // Slightly slower for clarity
-    utterance.pitch = 1.0;
-    utterance.lang = isHindi ? 'hi-IN' : 'en-US';
-
-    window.speechSynthesis.speak(utterance);
+    // Add to speech queue and process
+    speechQueueRef.current.push(patient);
+    processSpeechQueue();
   };
 
   // Watch servingNow to announce new tokens automatically
@@ -46,7 +131,11 @@ export default function Display() {
     const newServing = servingNow.filter(p => !previousServingIdsRef.current.includes(p.id));
 
     if (newServing.length > 0) {
-      announceToken(newServing[0]);
+      // Queue all new patients entering serving state
+      newServing.forEach(p => {
+        speechQueueRef.current.push(p);
+      });
+      processSpeechQueue();
     }
 
     previousServingIdsRef.current = currentServingIds;
@@ -65,7 +154,16 @@ export default function Display() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
           {/* Audio Voice Toggle Button */}
           <button
-            onClick={() => setAudioEnabled(!audioEnabled)}
+            onClick={() => {
+              const nextEnabled = !audioEnabled;
+              setAudioEnabled(nextEnabled);
+              if (!nextEnabled) {
+                window.speechSynthesis.cancel();
+                speechQueueRef.current = [];
+                isSpeakingRef.current = false;
+                setIsSpeaking(false);
+              }
+            }}
             style={{
               padding: '0.65rem 1.1rem',
               borderRadius: '12px',
@@ -83,6 +181,49 @@ export default function Display() {
           >
             <span>{audioEnabled ? '🔊 Audio Announcements On' : '🔇 Audio Muted'}</span>
           </button>
+
+          {/* Quick Stop Button for Ongoing Speech */}
+          {isSpeaking && (
+            <button
+              onClick={() => {
+                window.speechSynthesis.cancel();
+                speechQueueRef.current = [];
+                isSpeakingRef.current = false;
+                setIsSpeaking(false);
+                if (window.Swal) {
+                  const Toast = window.Swal.mixin({
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 1500,
+                    timerProgressBar: true
+                  });
+                  Toast.fire({
+                    icon: 'info',
+                    title: 'Announcement Stopped'
+                  });
+                }
+              }}
+              style={{
+                padding: '0.65rem 1.1rem',
+                borderRadius: '12px',
+                border: 'none',
+                background: '#ef4444',
+                color: '#ffffff',
+                cursor: 'pointer',
+                fontWeight: '700',
+                fontSize: '0.88rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                boxShadow: '0 4px 12px rgba(239, 68, 68, 0.25)',
+                animation: 'pulseGlow 1.5s infinite'
+              }}
+              title="Stop current speech"
+            >
+              🛑 Stop Announcement
+            </button>
+          )}
 
           <div className="display-stats">
             <p className="display-stats-label">{t('display_total_waiting')}</p>
@@ -115,6 +256,43 @@ export default function Display() {
           <span style={{ background: '#ffffff', color: '#dc2626', fontWeight: '800', padding: '0.35rem 0.85rem', borderRadius: '10px', fontSize: '0.88rem' }}>
             Token #{emergencyPatients[0].token}
           </span>
+        </div>
+      )}
+
+      {/* Inactive Doctor Notice Banner */}
+      {inactiveDoctors.length > 0 && (
+        <div style={{
+          background: 'rgba(245, 158, 11, 0.08)',
+          border: '1.5px solid rgba(245, 158, 11, 0.25)',
+          color: '#d97706',
+          padding: '0.85rem 1.25rem',
+          borderRadius: '16px',
+          marginBottom: '1.5rem',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.85rem',
+          flexWrap: 'wrap',
+          fontWeight: '700',
+          fontSize: '0.9rem'
+        }}>
+          <span style={{ fontSize: '1.35rem' }}>📢</span>
+          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ fontWeight: '800' }}>STATUS NOTICE:</span>
+            {inactiveDoctors.map(([doctor, status]) => (
+              <span key={doctor} style={{
+                background: status === 'On Break' ? '#fef3c7' : '#fee2e2',
+                color: status === 'On Break' ? '#b45309' : '#b91c1c',
+                padding: '0.3rem 0.75rem',
+                borderRadius: '8px',
+                fontSize: '0.82rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem'
+              }}>
+                {status === 'On Break' ? '☕' : '🚪'} <strong>{doctor}</strong>: {status === 'On Break' ? 'On Break (resuming shortly)' : 'Offline'}
+              </span>
+            ))}
+          </div>
         </div>
       )}
 

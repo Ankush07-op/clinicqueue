@@ -1,10 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useQueue } from '../context/QueueContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function PatientSidebar() {
   const location = useLocation();
   const { user, logoutUser } = useAuth();
+  const { patients } = useQueue();
+  const { t } = useLanguage();
+  const [appointments, setAppointments] = useState([]);
 
   // Load collapse state preference from localStorage
   const [isCollapsed, setIsCollapsed] = useState(() => {
@@ -16,6 +21,31 @@ export default function PatientSidebar() {
     }
   });
 
+  // Sync patient appointments from localStorage to calculate live badges
+  useEffect(() => {
+    if (!user) return;
+    const fetchAppts = () => {
+      const local = JSON.parse(localStorage.getItem('clinic_appointments_' + user.id) || '[]');
+      const shared = JSON.parse(localStorage.getItem('clinic_shared_appointments') || '[]');
+      const userShared = shared.filter(a => a.userId === user.id);
+      const combined = [...userShared, ...local];
+      const unique = Array.from(new Map(combined.map(item => [item._id, item])).values());
+      unique.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      setAppointments(unique);
+    };
+
+    fetchAppts();
+    const interval = setInterval(fetchAppts, 3000);
+    return () => clearInterval(interval);
+  }, [user]);
+
+  const getActiveQueueItem = (appt) => {
+    if (appt.status !== 'approved' || !appt.assignedToken) return null;
+    return patients.find(p => p.token === appt.assignedToken && p.status !== 'Completed');
+  };
+
+  const activeCount = appointments.filter(a => a.status === 'pending' || (a.status === 'approved' && a.assignedToken && getActiveQueueItem(a))).length;
+
   const toggleSidebar = () => {
     setIsCollapsed(prev => {
       const nextState = !prev;
@@ -26,7 +56,7 @@ export default function PatientSidebar() {
 
   const mainNavItems = [
     {
-      label: 'Patient Dashboard',
+      label: t('nav_patient_dashboard'),
       path: '/patient-dashboard',
       badge: null,
       icon: (
@@ -39,7 +69,7 @@ export default function PatientSidebar() {
       )
     },
     {
-      label: 'All Clinic Services',
+      label: t('nav_services'),
       path: '/services',
       badge: 'All',
       icon: (
@@ -50,9 +80,9 @@ export default function PatientSidebar() {
       )
     },
     {
-      label: 'Patient Live Ticket',
+      label: t('nav_live_ticket'),
       path: '/live-ticket',
-      badge: 'Live',
+      badge: activeCount > 0 ? `${activeCount} Active` : null,
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v2z" />
@@ -61,7 +91,7 @@ export default function PatientSidebar() {
       )
     },
     {
-      label: 'Public Display',
+      label: t('nav_public_display'),
       path: '/display',
       badge: 'Screen',
       icon: (
@@ -76,7 +106,7 @@ export default function PatientSidebar() {
 
   const supportNavItems = [
     {
-      label: 'AI Health Assistant',
+      label: t('nav_ai_assistant'),
       path: '/ai-assistant',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -86,7 +116,7 @@ export default function PatientSidebar() {
       )
     },
     {
-      label: 'Contact Support',
+      label: t('nav_contact_support'),
       path: '/contact',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -95,7 +125,7 @@ export default function PatientSidebar() {
       )
     },
     {
-      label: 'Feedback & Suggestions',
+      label: t('nav_feedback'),
       path: '/feedback',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -104,7 +134,7 @@ export default function PatientSidebar() {
       )
     },
     {
-      label: 'Frequently Asked Questions',
+      label: t('nav_faq'),
       path: '/faqs',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -115,12 +145,12 @@ export default function PatientSidebar() {
       )
     },
     {
-      label: 'Account & Settings',
+      label: t('nav_profile_settings'),
       path: '/profile-settings',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .06-2.83l-.06-.06a1.65 1.65 0 0 0-.33-1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
       )
     }
@@ -139,7 +169,7 @@ export default function PatientSidebar() {
             </div>
             <div className="brand-text">
               <span className="brand-name">ClinicQueue</span>
-              <span className="brand-sub">PATIENT PORTAL</span>
+              <span className="brand-sub">{t('sidebar_patient_portal')}</span>
             </div>
           </div>
         )}
@@ -186,7 +216,7 @@ export default function PatientSidebar() {
 
       {/* Main Navigation List */}
       <nav className="sidebar-nav">
-        {!isCollapsed && <div className="sidebar-section-title">PORTAL NAVIGATION</div>}
+        {!isCollapsed && <div className="sidebar-section-title">{t('sidebar_portal_nav')}</div>}
         <ul className="sidebar-menu">
           {mainNavItems.map((item) => {
             const isActive = location.pathname === item.path;
@@ -200,7 +230,7 @@ export default function PatientSidebar() {
                   <span className="sidebar-link-icon">{item.icon}</span>
                   {!isCollapsed && <span className="sidebar-link-label">{item.label}</span>}
                   {!isCollapsed && item.badge && (
-                    <span className={`sidebar-link-badge ${item.badge === 'Live' ? 'badge-live' : 'badge-screen'}`}>
+                    <span className={`sidebar-link-badge ${item.badge.includes('Active') ? 'badge-live' : 'badge-screen'}`} style={{ animation: item.badge.includes('Active') ? 'pulseGlow 1.8s infinite' : 'none' }}>
                       {item.badge}
                     </span>
                   )}
@@ -210,7 +240,7 @@ export default function PatientSidebar() {
           })}
         </ul>
 
-        {!isCollapsed && <div className="sidebar-section-title" style={{ marginTop: '1.5rem' }}>HELP & SUPPORT</div>}
+        {!isCollapsed && <div className="sidebar-section-title" style={{ marginTop: '1.5rem' }}>{t('sidebar_help_support')}</div>}
         <ul className="sidebar-menu" style={{ marginTop: isCollapsed ? '0.75rem' : '0' }}>
           {supportNavItems.map((item) => {
             const isActive = location.pathname === item.path;
@@ -242,7 +272,7 @@ export default function PatientSidebar() {
             <polyline points="16 17 21 12 16 7" />
             <line x1="21" y1="12" x2="9" y2="12" />
           </svg>
-          {!isCollapsed && <span>Sign Out</span>}
+          {!isCollapsed && <span>{t('nav_logout')}</span>}
         </button>
       </div>
     </aside>

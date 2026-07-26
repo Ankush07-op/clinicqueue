@@ -16,6 +16,74 @@ export default function LiveTicket() {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Geolocation and Travel Estimation State
+  const [distance, setDistance] = useState(null);
+  const [travelTime, setTravelTime] = useState(null);
+  const [geoError, setGeoError] = useState('');
+  const [geoLoading, setGeoLoading] = useState(false);
+
+  // Clinic Coordinates (Lucknow Jankipuram Garden)
+  const CLINIC_LAT = 26.9327;
+  const CLINIC_LON = 80.9396;
+
+  const calculateDistance = (lat1, lon1, lat2, lon2) => {
+    const R = 6371; // Radius of the Earth in km
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = 
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c; // Distance in km
+  };
+
+  useEffect(() => {
+    if (!('geolocation' in navigator)) {
+      setGeoError('Geolocation not supported by your browser.');
+      return;
+    }
+
+    setGeoLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        const dist = calculateDistance(latitude, longitude, CLINIC_LAT, CLINIC_LON);
+        setDistance(Number(dist.toFixed(1)));
+        
+        // Estimate travel time: dist / 30 km/h driving speed * 60 mins + 2 minutes buffer
+        const estMinutes = Math.round((dist / 30) * 60) + 2;
+        setTravelTime(estMinutes);
+        setGeoLoading(false);
+      },
+      (error) => {
+        console.warn('Geolocation error:', error);
+        setGeoError('Location permission denied or unavailable.');
+        setGeoLoading(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }, []);
+
+  // Doctor Availability state
+  const [doctorStatuses, setDoctorStatuses] = useState(() => {
+    return JSON.parse(localStorage.getItem('clinic_doctor_statuses') || '{}');
+  });
+
+  useEffect(() => {
+    const handleStorageChange = () => {
+      setDoctorStatuses(JSON.parse(localStorage.getItem('clinic_doctor_statuses') || '{}'));
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
+  const mapDoctorForDepartment = (dept) => {
+    if (dept === 'Cardiology') return 'Dr. Patel - Cardio';
+    if (dept === 'Urgent Care') return 'Urgent Care';
+    return 'Dr. Sharma - General';
+  };
+
   // Fetch user's appointments
   const fetchAppointments = useCallback(async () => {
     if (!user) return;
@@ -131,6 +199,11 @@ export default function LiveTicket() {
             new Date(p.checkInTime) < new Date(queueItem.checkInTime)
           ).length;
 
+          const doctorName = mapDoctorForDepartment(queueItem.encounterType);
+          const currentDocStatus = doctorStatuses[doctorName] || 'Active';
+          const baseWaitTime = getWaitTimeForPatient(queueItem.id);
+          const adjustedWaitTime = currentDocStatus === 'On Break' ? baseWaitTime + 15 : baseWaitTime;
+
           return (
             <div key={appt._id} style={{ maxWidth: '600px', margin: '0 auto 2rem' }}>
               <div className="success-box" style={{
@@ -141,6 +214,83 @@ export default function LiveTicket() {
                 borderRadius: '20px',
                 textAlign: 'center'
               }}>
+                {/* Doctor Availability Alert Banner */}
+                {currentDocStatus !== 'Active' && (
+                  <div style={{
+                    marginBottom: '1.5rem',
+                    padding: '1rem 1.25rem',
+                    borderRadius: '12px',
+                    textAlign: 'left',
+                    background: currentDocStatus === 'On Break' ? 'rgba(245, 158, 11, 0.08)' : 'rgba(239, 68, 68, 0.08)',
+                    border: currentDocStatus === 'On Break' ? '1.5px solid rgba(245, 158, 11, 0.25)' : '1.5px solid rgba(239, 68, 68, 0.25)',
+                    color: currentDocStatus === 'On Break' ? '#b45309' : '#b91c1c',
+                    fontWeight: '700',
+                    fontSize: '0.9rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.75rem'
+                  }}>
+                    <span style={{ fontSize: '1.25rem' }}>{currentDocStatus === 'On Break' ? '☕' : '🚪'}</span>
+                    <div>
+                      <span style={{ display: 'block', fontWeight: '800' }}>
+                        {currentDocStatus === 'On Break' ? 'Doctor is on a short break' : 'Doctor is offline / clinic hours over'}
+                      </span>
+                      <span style={{ fontSize: '0.8rem', fontWeight: '500', opacity: 0.9 }}>
+                        {currentDocStatus === 'On Break' ? 'The queue will resume shortly. Your token remains secured.' : 'Consultations have paused. Please visit the reception for updates.'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Live Location Tracking & Warning Card */}
+                {distance !== null && (
+                  <div style={{
+                    marginBottom: '1.5rem',
+                    padding: '1rem 1.25rem',
+                    borderRadius: '12px',
+                    textAlign: 'left',
+                    background: 'rgba(14, 165, 233, 0.05)',
+                    border: '1.5px solid rgba(14, 165, 233, 0.15)',
+                    color: 'var(--primary-dark)',
+                    fontSize: '0.9rem',
+                    fontWeight: '700'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                      <span style={{ fontSize: '1.5rem', animation: 'bounce 1s infinite' }}>📍</span>
+                      <div>
+                        <span style={{ display: 'block', fontWeight: '800' }}>Live Travel Estimator</span>
+                        <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                          Distance to Clinic: {distance} km • Est. Transit: {travelTime} mins
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Travel Time alert warnings */}
+                    {queueItem.status === 'Waiting' && adjustedWaitTime > 0 && travelTime > adjustedWaitTime && (
+                      <div style={{
+                        marginTop: '0.75rem',
+                        padding: '0.65rem 0.85rem',
+                        borderRadius: '8px',
+                        background: 'rgba(239, 68, 68, 0.08)',
+                        border: '1px solid rgba(239, 68, 68, 0.15)',
+                        color: '#b91c1c',
+                        fontSize: '0.8rem',
+                        fontWeight: '800',
+                        animation: 'pulseGlow 1.5s infinite'
+                      }}>
+                        ⚠️ Start heading over! Your travel time ({travelTime} mins) is longer than your remaining wait time ({adjustedWaitTime} mins).
+                      </div>
+                    )}
+                    {/* Visual Animated Map Card */}
+                    <img 
+                      src="/clinic_location_map.png" 
+                      className="map-animated-image" 
+                      alt="Clinic Location Map - Jankipuram Garden, Lucknow" 
+                      style={{ width: '100%', height: 'auto', objectFit: 'cover' }}
+                    />
+                  </div>
+                )}
+
                 <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>
                   {queueItem.status === 'In Progress' ? '🩺' : '⏳'}
                 </div>
@@ -173,7 +323,9 @@ export default function LiveTicket() {
                   }}>
                     {queueItem.status === 'In Progress'
                       ? t('immediate_visit')
-                      : `${getWaitTimeForPatient(queueItem.id)} ${t('mins_label')}`}
+                      : currentDocStatus === 'Offline'
+                        ? 'Paused'
+                        : `${adjustedWaitTime} ${t('mins_label')}`}
                   </h4>
                 </div>
 
@@ -236,8 +388,16 @@ export default function LiveTicket() {
         )}
       </div>
 
+      {/* Loading state: Skeleton Cards */}
       {loading && appointments.length === 0 && (
-        <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '2rem' }}>Loading live ticket status...</p>
+        <div style={{ maxWidth: '600px', margin: '2rem auto' }}>
+          <div className="skeleton-card">
+            <div className="skeleton-box skeleton-title" style={{ width: '45%' }}></div>
+            <div className="skeleton-box skeleton-text" style={{ width: '85%' }}></div>
+            <div className="skeleton-box skeleton-text" style={{ width: '90%' }}></div>
+            <div className="skeleton-box skeleton-text" style={{ width: '50%' }}></div>
+          </div>
+        </div>
       )}
       </div>
     </div>
