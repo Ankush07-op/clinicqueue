@@ -244,11 +244,22 @@ export default function Navbar() {
           <div className={`navbar-links ${menuOpen ? 'open' : ''}`}>
               {user.role === 'admin' && (
                 <>
-                  <Link to="/doctor-dashboard" className="navbar-item" onClick={() => setMenuOpen(false)}>
-                    🩺 {t('nav_doctor_dashboard')}
+                  <Link to="/admin-dashboard" className="navbar-item" onClick={() => setMenuOpen(false)}>
+                    🛡️ Admin Dashboard
                   </Link>
                   <Link to="/staff-dashboard" className="navbar-item" onClick={() => setMenuOpen(false)}>
                     👥 {t('nav_staff_dashboard')}
+                  </Link>
+                  <Link to="/display" className="navbar-item" onClick={() => setMenuOpen(false)}>
+                    📺 {t('nav_display')}
+                  </Link>
+                </>
+              )}
+
+              {user.role === 'doctor' && (
+                <>
+                  <Link to="/doctor-dashboard" className="navbar-item" onClick={() => setMenuOpen(false)}>
+                    🩺 {t('nav_doctor_dashboard') || 'Doctor Dashboard'}
                   </Link>
                   <Link to="/display" className="navbar-item" onClick={() => setMenuOpen(false)}>
                     📺 {t('nav_display')}
@@ -550,12 +561,12 @@ export default function Navbar() {
                         padding: '0.2rem 0.55rem',
                         borderRadius: '20px',
                         width: 'fit-content',
-                        color: user.role === 'admin' ? '#0ea5e9' : '#10b981',
-                        backgroundColor: user.role === 'admin' ? 'rgba(14, 165, 233, 0.08)' : 'rgba(16, 185, 129, 0.08)',
-                        border: user.role === 'admin' ? '1px solid rgba(14, 165, 233, 0.15)' : '1px solid rgba(16, 185, 129, 0.15)',
+                        color: user.role === 'admin' ? '#0ea5e9' : user.role === 'doctor' ? '#a855f7' : user.role === 'staff' ? '#eab308' : '#10b981',
+                        backgroundColor: user.role === 'admin' ? 'rgba(14, 165, 233, 0.08)' : user.role === 'doctor' ? 'rgba(168, 85, 247, 0.08)' : user.role === 'staff' ? 'rgba(234, 179, 8, 0.08)' : 'rgba(16, 185, 129, 0.08)',
+                        border: user.role === 'admin' ? '1px solid rgba(14, 165, 233, 0.15)' : user.role === 'doctor' ? '1px solid rgba(168, 85, 247, 0.15)' : user.role === 'staff' ? '1px solid rgba(234, 179, 8, 0.15)' : '1px solid rgba(16, 185, 129, 0.15)',
                         marginTop: '0.3rem'
                       }}>
-                        {user.role === 'admin' ? 'Administrator' : 'Patient'}
+                        {user.role === 'admin' ? 'Administrator' : user.role === 'doctor' ? 'Doctor' : user.role === 'staff' ? 'Staff' : 'Patient'}
                       </span>
                     </div>
 

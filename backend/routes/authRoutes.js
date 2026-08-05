@@ -16,6 +16,31 @@ let inMemoryUsers = [
     mobile: '9999999999',
     password: crypto.createHash('sha256').update('admin123').digest('hex'),
     role: 'admin',
+    specialty: '',
+    profilePicture: '',
+    createdAt: new Date().toISOString()
+  },
+  {
+    _id: 'mock_doc_sharma',
+    id: 'mock_doc_sharma',
+    name: 'Dr. Sharma',
+    email: 'sharma@clinic.com',
+    mobile: '9876543210',
+    password: crypto.createHash('sha256').update('sharma123').digest('hex'),
+    role: 'doctor',
+    specialty: 'Dr. Sharma - General',
+    profilePicture: '',
+    createdAt: new Date().toISOString()
+  },
+  {
+    _id: 'mock_doc_patel',
+    id: 'mock_doc_patel',
+    name: 'Dr. Patel',
+    email: 'patel@clinic.com',
+    mobile: '9876543211',
+    password: crypto.createHash('sha256').update('patel123').digest('hex'),
+    role: 'doctor',
+    specialty: 'Dr. Patel - Cardio',
     profilePicture: '',
     createdAt: new Date().toISOString()
   }
@@ -29,7 +54,7 @@ const hashPassword = (password) => {
 // 1. POST: Register a new user
 router.post('/register', async (req, res) => {
   try {
-    const { name, email, mobile, password, role } = req.body;
+    const { name, email, mobile, password, role, specialty } = req.body;
 
     if (!name || !email || !mobile || !password) {
       return res.status(400).json({ message: 'All fields are required' });
@@ -37,7 +62,10 @@ router.post('/register', async (req, res) => {
 
     const normalizedEmail = email.toLowerCase().trim();
     const hashedPassword = hashPassword(password);
-    const userRole = role === 'admin' ? 'admin' : 'patient';
+    
+    let userRole = 'patient';
+    if (role === 'admin') userRole = 'admin';
+    if (role === 'doctor') userRole = 'doctor';
 
     // FALLBACK: If database is offline, handle in memory
     if (mongoose.connection.readyState !== 1) {
@@ -55,13 +83,14 @@ router.post('/register', async (req, res) => {
         mobile,
         password: hashedPassword,
         role: userRole,
+        specialty: userRole === 'doctor' ? specialty : '',
         profilePicture: '',
         createdAt: new Date().toISOString()
       };
       inMemoryUsers.push(mockUser);
       return res.status(201).json({ 
         message: 'Registration successful (Offline Mode)', 
-        user: { id: mockUser._id, name: mockUser.name, email: mockUser.email, role: mockUser.role, mobile: mockUser.mobile, profilePicture: '' }
+        user: { id: mockUser._id, name: mockUser.name, email: mockUser.email, role: mockUser.role, mobile: mockUser.mobile, specialty: mockUser.specialty || '', profilePicture: '' }
       });
     }
 
@@ -77,13 +106,14 @@ router.post('/register', async (req, res) => {
       mobile,
       password: hashedPassword,
       role: userRole,
+      specialty: userRole === 'doctor' ? specialty : '',
       profilePicture: ''
     });
 
     const savedUser = await newUser.save();
     res.status(201).json({
       message: 'Registration successful',
-      user: { id: savedUser._id, name: savedUser.name, email: savedUser.email, role: savedUser.role, mobile: savedUser.mobile, profilePicture: '' }
+      user: { id: savedUser._id, name: savedUser.name, email: savedUser.email, role: savedUser.role, mobile: savedUser.mobile, specialty: savedUser.specialty || '', profilePicture: '' }
     });
   } catch (error) {
     res.status(500).json({ message: 'Registration failed', error: error.message });
@@ -118,7 +148,7 @@ router.post('/login', async (req, res) => {
       return res.status(200).json({
         message: 'Login successful (Offline Mode)',
         token: mockToken,
-        user: { id: user._id, name: user.name, email: user.email, role: user.role, mobile: user.mobile, profilePicture: user.profilePicture || '' }
+        user: { id: user._id, name: user.name, email: user.email, role: user.role, mobile: user.mobile, specialty: user.specialty || '', profilePicture: user.profilePicture || '' }
       });
     }
 
@@ -136,7 +166,7 @@ router.post('/login', async (req, res) => {
     res.status(200).json({
       message: 'Login successful',
       token,
-      user: { id: user._id, name: user.name, email: user.email, role: user.role, mobile: user.mobile, profilePicture: user.profilePicture || '' }
+      user: { id: user._id, name: user.name, email: user.email, role: user.role, mobile: user.mobile, specialty: user.specialty || '', profilePicture: user.profilePicture || '' }
     });
   } catch (error) {
     res.status(500).json({ message: 'Login failed', error: error.message });
@@ -189,7 +219,7 @@ router.post('/update-profile', async (req, res) => {
 
       return res.status(200).json({
         message: 'Profile updated successfully (Offline Mode)',
-        user: { id: user._id || user.id, name: user.name, email: user.email, role: user.role, mobile: user.mobile, profilePicture: user.profilePicture || '' }
+        user: { id: user._id || user.id, name: user.name, email: user.email, role: user.role, mobile: user.mobile, specialty: user.specialty || '', profilePicture: user.profilePicture || '' }
       });
     }
 
@@ -225,7 +255,7 @@ router.post('/update-profile', async (req, res) => {
     const savedUser = await user.save();
     res.status(200).json({
       message: 'Profile updated successfully',
-      user: { id: savedUser._id, name: savedUser.name, email: savedUser.email, role: savedUser.role, mobile: savedUser.mobile, profilePicture: savedUser.profilePicture || '' }
+      user: { id: savedUser._id, name: savedUser.name, email: savedUser.email, role: savedUser.role, mobile: savedUser.mobile, specialty: savedUser.specialty || '', profilePicture: savedUser.profilePicture || '' }
     });
   } catch (error) {
     res.status(500).json({ message: 'Profile update failed', error: error.message });

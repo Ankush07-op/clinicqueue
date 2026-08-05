@@ -4,6 +4,7 @@ import Navbar from './components/Navbar.jsx';
 import Home from './pages/Home.jsx'; // <-- Import the new Home page
 import CheckIn from './pages/CheckIn.jsx';
 import DoctorDashboard from './pages/DoctorDashboard.jsx'; // <-- Import Doctor Dashboard
+import AdminDashboard from './pages/AdminDashboard.jsx'; // <-- Import Admin Dashboard
 import StaffDashboard from './pages/StaffDashboard.jsx'; // <-- Import Staff Dashboard
 import Display from './pages/Display.jsx';
 import Footer from './components/Footer.jsx'; // <-- Import the new Footer
@@ -25,7 +26,7 @@ function AppContent() {
   
   // Valid routes list for matching
   const validRoutes = [
-    '/', '/check-in', '/dashboard', '/doctor-dashboard', '/staff-dashboard', 
+    '/', '/check-in', '/dashboard', '/doctor-dashboard', '/admin-dashboard', '/staff-dashboard', 
     '/display', '/login', '/patient-dashboard', '/profile-settings', '/live-ticket',
     '/contact', '/faqs', '/feedback', '/ai-assistant', '/services'
   ];
@@ -33,7 +34,7 @@ function AppContent() {
   const isKnownRoute = validRoutes.includes(location.pathname);
 
   // Hides footer on specific management/patient dashboards, OR if the route is unknown (to avoid orphaned footers)
-  const hideFooterRoutes = ['/dashboard', '/doctor-dashboard', '/staff-dashboard', '/display', '/profile-settings', '/live-ticket'];
+  const hideFooterRoutes = ['/dashboard', '/doctor-dashboard', '/admin-dashboard', '/staff-dashboard', '/display', '/profile-settings', '/live-ticket'];
   const showFooter = isKnownRoute && !hideFooterRoutes.includes(location.pathname);
 
   return (
@@ -48,11 +49,19 @@ function AppContent() {
         <Route path="/services" element={<Services />} />
 
         {/* Protected Routes */}
-        <Route path="/dashboard" element={<Navigate to="/doctor-dashboard" replace />} />
+        <Route path="/dashboard" element={<Navigate to="/admin-dashboard" replace />} />
+        <Route 
+          path="/admin-dashboard" 
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          } 
+        />
         <Route 
           path="/doctor-dashboard" 
           element={
-            <ProtectedRoute allowedRoles={['admin']}>
+            <ProtectedRoute allowedRoles={['doctor']}>
               <DoctorDashboard />
             </ProtectedRoute>
           } 

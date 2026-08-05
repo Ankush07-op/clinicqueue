@@ -15,6 +15,8 @@ export default function Login() {
   // If user is already logged in, redirect to their portal
   if (user) {
     if (user.role === 'admin') {
+      return <Navigate to="/admin-dashboard" replace />;
+    } else if (user.role === 'doctor') {
       return <Navigate to="/doctor-dashboard" replace />;
     } else if (user.role === 'staff') {
       return <Navigate to="/staff-dashboard" replace />;
@@ -136,7 +138,11 @@ export default function Login() {
 
           // Dynamic routing based on authenticated user's role returned by backend
           if (res.user.role === 'admin') {
+            navigate('/admin-dashboard');
+          } else if (res.user.role === 'doctor') {
             navigate('/doctor-dashboard');
+          } else if (res.user.role === 'staff') {
+            navigate('/staff-dashboard');
           } else {
             const target = redirectDoctor ? `/patient-dashboard?doctor=${redirectDoctor}` : '/patient-dashboard';
             navigate(target);

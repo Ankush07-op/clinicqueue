@@ -45,6 +45,12 @@ export default function DoctorDashboard() {
   });
   const [selectedDoctorForStatus, setSelectedDoctorForStatus] = useState('Dr. Sharma - General');
 
+  useEffect(() => {
+    if (user && user.role === 'doctor' && user.specialty) {
+      setSelectedDoctorForStatus(user.specialty);
+    }
+  }, [user]);
+
   const handleStatusChange = (doctor, newStatus) => {
     const updated = { ...doctorStatuses, [doctor]: newStatus };
     setDoctorStatuses(updated);
@@ -104,14 +110,17 @@ export default function DoctorDashboard() {
     return <Navigate to="/login" replace />;
   }
 
-  // If logged-in user is not an admin, redirect to their patient dashboard portal
-  if (user.role !== 'admin') {
+  // If logged-in user is not a doctor, redirect to their dashboard portal
+  if (user.role !== 'doctor') {
     return <Navigate to="/patient-dashboard" replace />;
   }
 
-  const waitingPatients = patients.filter((p) => p.status === 'Waiting');
-  const inProgressPatients = patients.filter((p) => p.status === 'In Progress');
-  const completedPatients = patients.filter((p) => p.status === 'Completed');
+  const doctorSpecialty = user.specialty || '';
+  const myPatients = patients.filter(p => p.encounterType === doctorSpecialty);
+
+  const waitingPatients = myPatients.filter((p) => p.status === 'Waiting');
+  const inProgressPatients = myPatients.filter((p) => p.status === 'In Progress');
+  const completedPatients = myPatients.filter((p) => p.status === 'Completed');
 
   const handleUpdateStatus = (patientId, patientToken, nextStatus) => {
     updatePatientStatus(patientId, nextStatus);
@@ -269,18 +278,18 @@ export default function DoctorDashboard() {
   const getFilteredPatients = () => {
     switch (filter) {
       case 'In Progress':
-        return patients.filter(p => p.status === 'In Progress');
+        return myPatients.filter(p => p.status === 'In Progress');
       case 'Waiting':
-        return patients.filter(p => p.status === 'Waiting');
+        return myPatients.filter(p => p.status === 'Waiting');
       case 'Completed':
-        return patients.filter(p => p.status === 'Completed');
+        return myPatients.filter(p => p.status === 'Completed');
       case 'Avg Wait':
-        return patients
+        return myPatients
           .filter(p => p.status === 'Waiting')
           .sort((a, b) => getWaitTimeForPatient(a.id) - getWaitTimeForPatient(b.id));
       case 'All':
       default:
-        return [...patients].sort((a, b) => {
+        return [...myPatients].sort((a, b) => {
           const pA = statusPriority[a.status] || 99;
           const pB = statusPriority[b.status] || 99;
           if (pA !== pB) return pA - pB;
@@ -360,16 +369,15 @@ export default function DoctorDashboard() {
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
             <span style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--text-primary)' }}>Set Availability Status:</span>
-            <select
-              className="input-field"
-              style={{ width: '220px', padding: '0.4rem 0.75rem', fontSize: '0.85rem', margin: 0, borderRadius: '8px' }}
-              value={selectedDoctorForStatus}
-              onChange={(e) => setSelectedDoctorForStatus(e.target.value)}
-            >
-              <option value="Dr. Sharma - General">Dr. Sharma - General</option>
-              <option value="Dr. Patel - Cardio">Dr. Patel - Cardio</option>
-              <option value="Urgent Care">Urgent Care</option>
-            </select>
+            <span style={{
+              background: 'rgba(2, 132, 199, 0.08)',
+              color: 'var(--primary-dark)',
+              padding: '0.4rem 0.75rem',
+              borderRadius: '8px',
+              fontSize: '0.85rem',
+              fontWeight: '800',
+              border: '1px solid rgba(2, 132, 199, 0.15)'
+            }}>{selectedDoctorForStatus}</span>
           </div>
 
           <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -458,7 +466,7 @@ export default function DoctorDashboard() {
       </div>
 
       {/* ======= PENDING APPOINTMENT REQUESTS SECTION ======= */}
-      {activeTab === 'queue' && pendingAppointments.length > 0 && (
+      {activeTab === 'queue' && user.role === 'admin' && pendingAppointments.length > 0 && (
         <div style={{
           marginBottom: '2.5rem',
           padding: '1.5rem',
@@ -654,7 +662,7 @@ export default function DoctorDashboard() {
                   borderColor: 'var(--primary)'
                 }}
               >
-                <option value="All">🌐 All Patients ({patients.length})</option>
+                <option value="All">🌐 All Patients ({myPatients.length})</option>
                 <option value="In Progress">🩺 In Progress ({inProgressPatients.length})</option>
                 <option value="Waiting">⏳ Waiting ({waitingPatients.length})</option>
                 <option value="Completed">✅ Completed ({completedPatients.length})</option>
@@ -852,7 +860,7 @@ export default function DoctorDashboard() {
             }}>
               <span style={{ fontSize: '1.75rem' }}>👥</span>
               <h3 style={{ margin: '0.5rem 0 0.25rem', fontSize: '0.85rem', fontWeight: '800', opacity: 0.9, textTransform: 'uppercase' }}>Total Patients</h3>
-              <p style={{ margin: 0, fontSize: '2rem', fontWeight: '900' }}>{patients.length}</p>
+              <p style={{ margin: 0, fontSize: '2rem', fontWeight: '900' }}>{myPatients.length}</p>
             </div>
 
             <div style={{
@@ -898,7 +906,7 @@ export default function DoctorDashboard() {
             gap: '2rem',
             marginBottom: '2rem'
           }}>
-            {/* Specialty Split bar chart */}
+            {/* Caseload Breakdown */}
             <div className="card" style={{ padding: '2rem', borderRadius: '24px' }}>
               <h3 style={{ fontSize: '1.1rem', fontWeight: '800', marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
                 🏥 Specialty Load Split
@@ -906,12 +914,12 @@ export default function DoctorDashboard() {
               
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                 {Object.entries(
-                  patients.reduce((acc, p) => {
+                  myPatients.reduce((acc, p) => {
                     acc[p.encounterType] = (acc[p.encounterType] || 0) + 1;
                     return acc;
                   }, {})
                 ).map(([specialty, count]) => {
-                  const percentage = Math.round((count / (patients.length || 1)) * 100);
+                  const percentage = Math.round((count / (myPatients.length || 1)) * 100);
                   let color = 'linear-gradient(90deg, #0ea5e9, #38bdf8)';
                   if (specialty.includes('Cardio')) color = 'linear-gradient(90deg, #ef4444, #f87171)';
                   else if (specialty.includes('Urgent')) color = 'linear-gradient(90deg, #f59e0b, #fbbf24)';
@@ -929,7 +937,7 @@ export default function DoctorDashboard() {
                     </div>
                   );
                 })}
-                {patients.length === 0 && (
+                {myPatients.length === 0 && (
                   <p style={{ color: 'var(--text-secondary)', textAlign: 'center', margin: '2rem 0' }}>No patient data logged today.</p>
                 )}
               </div>
@@ -943,20 +951,20 @@ export default function DoctorDashboard() {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 {[
-                  { slot: 'Morning (09:00 AM - 12:00 PM)', count: patients.filter(p => {
+                  { slot: 'Morning (09:00 AM - 12:00 PM)', count: myPatients.filter(p => {
                     const hr = new Date(p.checkInTime).getHours();
                     return hr >= 9 && hr < 12;
                   }).length },
-                  { slot: 'Afternoon (12:00 PM - 03:00 PM)', count: patients.filter(p => {
+                  { slot: 'Afternoon (12:00 PM - 03:00 PM)', count: myPatients.filter(p => {
                     const hr = new Date(p.checkInTime).getHours();
                     return hr >= 12 && hr < 15;
                   }).length },
-                  { slot: 'Evening (03:00 PM - 07:00 PM)', count: patients.filter(p => {
+                  { slot: 'Evening (03:00 PM - 07:00 PM)', count: myPatients.filter(p => {
                     const hr = new Date(p.checkInTime).getHours();
                     return hr >= 15 && hr < 19;
                   }).length }
                 ].map(({ slot, count }) => {
-                  const maxCount = Math.max(...[patients.length]) || 1;
+                  const maxCount = Math.max(...[myPatients.length]) || 1;
                   const ratio = Math.round((count / maxCount) * 100);
 
                   return (

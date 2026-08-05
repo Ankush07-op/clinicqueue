@@ -102,7 +102,7 @@ const SpecialtyIconPreview = ({ type }) => {
 export default function PatientDashboard() {
   const { patients, getWaitTimeForPatient } = useQueue();
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const location = useLocation();
   const formRef = useRef(null);
 

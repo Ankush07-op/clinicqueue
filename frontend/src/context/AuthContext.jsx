@@ -51,6 +51,7 @@ export function AuthProvider({ children }) {
         mobile: userData.mobile,
         password: userData.password, // Keep raw for simple demo check
         role: userData.role || 'patient',
+        specialty: userData.specialty || '',
         profilePicture: ''
       };
 
@@ -100,6 +101,30 @@ export function AuthProvider({ children }) {
         return { success: true, user: adminUser };
       }
 
+      // Default offline doctor check - Dr. Sharma
+      if (email === 'sharma@clinic.com' && password === 'sharma123') {
+        const docUser = { id: 'mock_doc_sharma', name: 'Dr. Sharma', email: 'sharma@clinic.com', role: 'doctor', specialty: 'Dr. Sharma - General', mobile: '9876543210', profilePicture: '' };
+        const mockToken = 'local_session_sharma';
+        const storage = rememberMe ? localStorage : sessionStorage;
+        storage.setItem('clinic_auth_token', mockToken);
+        storage.setItem('clinic_auth_user', JSON.stringify(docUser));
+        setToken(mockToken);
+        setUser(docUser);
+        return { success: true, user: docUser };
+      }
+
+      // Default offline doctor check - Dr. Patel
+      if (email === 'patel@clinic.com' && password === 'patel123') {
+        const docUser = { id: 'mock_doc_patel', name: 'Dr. Patel', email: 'patel@clinic.com', role: 'doctor', specialty: 'Dr. Patel - Cardio', mobile: '9876543211', profilePicture: '' };
+        const mockToken = 'local_session_patel';
+        const storage = rememberMe ? localStorage : sessionStorage;
+        storage.setItem('clinic_auth_token', mockToken);
+        storage.setItem('clinic_auth_user', JSON.stringify(docUser));
+        setToken(mockToken);
+        setUser(docUser);
+        return { success: true, user: docUser };
+      }
+
       // Check registered users
       const normalizedEmail = email.toLowerCase().trim();
       const userObj = localUsers.find(u => u.email === normalizedEmail);
@@ -111,7 +136,7 @@ export function AuthProvider({ children }) {
         throw new Error('Invalid credentials (Offline Demo)');
       }
 
-      const clientUser = { id: userObj._id, name: userObj.name, email: userObj.email, role: userObj.role, mobile: userObj.mobile, profilePicture: userObj.profilePicture || '' };
+      const clientUser = { id: userObj._id, name: userObj.name, email: userObj.email, role: userObj.role, specialty: userObj.specialty || '', mobile: userObj.mobile, profilePicture: userObj.profilePicture || '' };
       const mockToken = 'local_session_' + Date.now();
       const storage = rememberMe ? localStorage : sessionStorage;
       storage.setItem('clinic_auth_token', mockToken);
